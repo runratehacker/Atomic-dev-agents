@@ -3,12 +3,68 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
+
+from google.adk.agents import Agent
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+from pydantic import BaseModel
+
+GEMINI = "gemini-3.5-flash-lite"
+
+class LogsClassifier(BaseModel):
+    category: str
+    action: str
+    reason: str
+
+logs_classifier_agent = Agent(
+    name="logs_classifier_agent",
+    model=GEMINI,
+    instruction=f"Categorize the logs into env,flake,bug and suggest actions",
+    output_schema=LogsClassifier,
+    output_key="output"
+)
+
+
+async def run_classifier_agent(logs: str) -> LogsClassifier:
+
+    """Send the trimmed logs to logs_classifier_agent and return the parsed output."""
+
+    app_name = "ci_triage"
+    user_id = "ci_runner"
+
+    runner = InMemoryRunner(agent=logs_classifier_agent, app_name=app_name)
+    session = await runner.session_service.create_session(
+        app_name=app_name,
+        user_id=user_id,
+    )
+
+    # trimmed logs passed as input
+    user_message = types.Content(
+        role="user",
+        parts=[types.Part.from_text(text=logs)],
+    )
+
+    final_text = ""
+
+    async for event in runner.run_async(
+        user_id=user_id,
+        session_id=session.id,
+        new_message=user_message,
+    ):
+    
+        if event.is_final_response() and event.content and event.content.parts:
+            final_text = "".join(part.text for part in event.content.parts if part.text)
+
+    # converts json to Pydantic object
+    return LogsClassifier.model_validate_json(final_text)
+
 
 
 # Most common CI/CD failure log patterns 
@@ -88,16 +144,31 @@ def classifywithrules(logs: str) -> TriageResult | None:
     return None
 
 
+
 def classifywithllm(logs: str) -> TriageResult:
 
     """Classify logs through LLM"""
 
+    # If API key not provided
+    if not (os.environ.get("GEMINI_API_KEY")):
+
+        return TriageResult(
+            category="unknown",
+            action="escalate",
+            source="Not Classified",
+            matched_pattern=None,
+            reason="GOOGLE_API_KEY not set; skipped LLM call.",
+        )
+
+    #calling the llm agent
+    results = asyncio.run(run_classifier_agent(logs))
+
     return TriageResult(
-        category="",
-        action="",
+        category=results.category,
+        action=results.action,
         source="Classified Through LLm",
         matched_pattern=None,
-        reason="No common pattern matched. Used LLm to classify",
+        reason=results.reason,
     )
 
 # 3. execute the action depending upon the category
