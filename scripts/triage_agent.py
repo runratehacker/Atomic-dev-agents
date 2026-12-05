@@ -16,6 +16,9 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 from pydantic import BaseModel
 
+from dotenv import load_dotenv
+load_dotenv()
+
 GEMINI = "gemini-3.5-flash-lite"
 
 class LogsClassifier(BaseModel):
@@ -157,11 +160,25 @@ def classifywithllm(logs: str) -> TriageResult:
             action="escalate",
             source="Not Classified",
             matched_pattern=None,
-            reason="GOOGLE_API_KEY not set; skipped LLM call.",
+            reason="GEMINI_API_KEY not set skipped LLM call.",
         )
 
     #calling the llm agent
-    results = asyncio.run(run_classifier_agent(logs))
+    try:
+        results = asyncio.run(run_classifier_agent(logs))
+
+    except Exception as e:
+
+        print(f"Call failed {e}")
+
+        return TriageResult(
+            category="unknown",
+            action="escalate",
+            source="Not Classified",
+            matched_pattern=None,
+            reason="LLM call failed skipped LLM call.",
+        )
+
 
     return TriageResult(
         category=results.category,

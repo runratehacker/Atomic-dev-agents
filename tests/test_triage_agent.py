@@ -32,3 +32,18 @@ def test_classify_unknown_returns_none_and_falls_back_to_llm():
 
     fallback = classifywithllm(logs)
     assert fallback.source == "Classified Through LLm"
+    print(fallback.reason)
+
+
+def test_llm_classify():
+    # reads the logs from unknown.log file
+    log_path = Path(__file__).resolve().parents[1] / "fixtures" / "unknown.log"
+    logs = log_path.read_text(encoding="utf-8")
+
+    assert classifywithrules(logs) is None
+
+    result = classifywithllm(logs)
+    assert result.source == "Classified Through LLm"
+    assert result.category != ""
+    assert result.action != ""
+    print(result.reason)

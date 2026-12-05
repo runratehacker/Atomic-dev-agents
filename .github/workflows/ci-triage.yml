@@ -17,7 +17,7 @@ jobs:
       pull-requests: write  # create PRs / PR comments 
 
     steps:
-    
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_branch }} # Refers to the branch which failed
@@ -32,6 +32,7 @@ jobs:
       - name: Run triage agent (dry-run)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}     
           RUN_ID: ${{ github.event.workflow_run.id }}
           MAX_ATTEMPTS: "2"
           DRY_RUN: "true"
