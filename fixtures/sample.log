@@ -1,0 +1,10 @@
+2026-12-05T15:00:01Z ##[group]Run pytest / npm test
+2026-12-05T15:00:05Z Fetching dependencies from registry...
+2026-12-05T15:00:12Z Error: ETIMEDOUT connecting to https://registry.npmjs.org
+2026-12-05T15:00:15Z HTTP 429 Too Many Requests from api.github.com
+2026-12-05T15:00:20Z Process completed with exit code 137 (Killed)
+2026-12-05T15:00:25Z OSError: [Errno 28] No space left on device
+2026-12-05T15:00:30Z Error: 401 Unauthorized - token has expired
+2026-12-05T15:00:35Z FAILED tests/test_ui.py::test_login - timed out waiting for element
+2026-12-05T15:00:40Z AssertionError: expected 200 but received 500
+2026-12-05T15:00:41Z ##[endgroup]

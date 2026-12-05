@@ -1,0 +1,38 @@
+name: CI Triage
+
+on:
+  workflow_run:
+    workflows: ["CI"]   # Refers to CI.yml 
+    types: [completed]
+
+jobs:
+  triage:
+
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: read         # For fetching logs
+      contents: read        # Can read the contents of the repo
+      pull-requests: write  # create PRs / PR comments 
+
+    steps:
+    
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }} # Refers to the branch which failed
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run triage agent (dry-run)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          MAX_ATTEMPTS: "2"
+          DRY_RUN: "true"
+        run: python scripts/triage_agent.py
