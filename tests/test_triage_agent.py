@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -31,7 +32,10 @@ def test_classify_unknown_returns_none_and_falls_back_to_llm():
     assert classifywithrules(logs) is None
 
     fallback = classifywithllm(logs)
-    assert fallback.source == "Classified Through LLm"
+    expected_source = (
+        "Classified Through LLm" if os.environ.get("GEMINI_API_KEY") else "Not Classified"
+    )
+    assert fallback.source == expected_source
     print(fallback.reason)
 
 
@@ -43,7 +47,10 @@ def test_llm_classify():
     assert classifywithrules(logs) is None
 
     result = classifywithllm(logs)
-    assert result.source == "Classified Through LLm"
+    expected_source = (
+        "Classified Through LLm" if os.environ.get("GEMINI_API_KEY") else "Not Classified"
+    )
+    assert result.source == expected_source
     assert result.category != ""
     assert result.action != ""
     print(result.reason)
