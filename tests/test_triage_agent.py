@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.triage_agent import classifywithllm, classifywithrules
+from scripts.triage_agent import classifywithrules, run_llm_agent
 
 # pytest searchs for all files starting with name test
 # in each file searchs for functions starting with test
@@ -31,7 +31,7 @@ def test_classify_unknown_returns_none_and_falls_back_to_llm():
     logs = "Some completely unrecognized failure"
     assert classifywithrules(logs) is None
 
-    fallback = classifywithllm(logs)
+    fallback = run_llm_agent(logs)
     expected_source = (
         "Classified Through LLm" if os.environ.get("GEMINI_API_KEY") else "Not Classified"
     )
@@ -46,7 +46,7 @@ def test_llm_classify():
 
     assert classifywithrules(logs) is None
 
-    result = classifywithllm(logs)
+    result = run_llm_agent(logs)
     expected_source = (
         "Classified Through LLm" if os.environ.get("GEMINI_API_KEY") else "Not Classified"
     )

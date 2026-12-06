@@ -17,7 +17,7 @@ from google.adk.tools.agent_tool import AgentTool
 from google.adk.runners import InMemoryRunner
 from google.adk.workflow import node
 from google.genai import types
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from pathlib import Path
 
@@ -28,18 +28,31 @@ load_dotenv()
 GEMINI = "gemini-3.5-flash-lite"
 
 class LogsClassifier(BaseModel):
-    category: str
-    action: str
-    reason: str
+    category: str = ""
+    action: str = ""
 
 class PreviousLogs(BaseModel):
-    category: str
-    signature: str
-    confidence_level: int
-    root_cause: str
-    actions_taken_before : list[str]
-    file: str
-    human_action_taken : str
+    category: str = ""
+    signature: str = ""
+    confidence_level: int = 0
+    root_cause: str = ""
+    actions_taken_before: list[str] = Field(default_factory=list)
+    file: str = ""
+    human_action_taken: str = ""
+
+# Structured output for classifying logs
+class TriageResult(BaseModel):
+
+    "if minimal action can be taken out of retry,retry(backoff),rerun,rerun(quarantine)"
+    "set action key with the req minimal action else keep it empty"
+    "if human action needed set it in human_action_suggested else empty string"
+
+    category: str = "unknown"
+    action: str = ""
+    source: str = "Classified Through LLm"
+    matched_pattern: str = ""
+    reason: str = ""
+    human_action_suggested: str = ""
 
 def load_previous_patterns() -> str:
 
@@ -48,6 +61,67 @@ def load_previous_patterns() -> str:
     patterns_path = Path(__file__).resolve().parents[1] / "fixtures" / "patterns.json"
 
     return patterns_path.read_text(encoding="utf-8")
+
+
+# Most common CI/CD failure log patterns
+# (pattern_regex, category, triage_action)
+
+SIGNATURES: list[tuple[str, str, str]] = [
+
+    (r"ETIMEDOUT|ECONNRESET|503 Service Unavailable", "env", "retry"),
+    (r"429 Too Many Requests", "env", "retry(backoff)"),
+    (r"exit code 137|\bKilled\b", "env", "escalate(resources)"),
+    (r"No space left on device", "env", "clear(cache)"),
+    (r"401 Unauthorized|token.*expired", "env", "escalate(secret)"),
+    (r"FAILED.*(flaky|timed out waiting)", "flake", "rerun(quarantine)"),
+    (r"AssertionError|expected .* received", "bug", "escalate(error)"),
+]
+
+# Trim the last 20000 chars of the log
+log_copy = ""
+
+
+def trimlogs(rawlogs: str) -> str:
+
+    """Trims the logs"""
+
+    global log_copy
+    log_copy = rawlogs
+    
+    if len(rawlogs) <= 20000:
+        return rawlogs
+
+    return rawlogs[-20000:] # Last 20000 chars
+
+
+def get_more_logs(chars: int = 40000) -> str:
+
+    """Fetch more logs if required by the agent"""
+
+    return log_copy[-chars:] # Last def-(40000) chars
+
+
+# 2. Classify the logs / check if they match with the comman patterns / do a llm call
+
+def classifywithrules(logs: str) -> LogsClassifier | None:
+
+    """Match logs against common regex signatures."""
+
+    for pattern, category, action in SIGNATURES:
+
+        # re in built regix module for pattern matching
+        # searchs the logs for the pattern in SIGNATURES -- ignores case
+        match = re.search(pattern, logs, re.IGNORECASE)
+
+        # returns an object
+        if match:
+
+            return LogsClassifier(
+                category=category,
+                action=action,
+            )
+
+    return None
 
 
 previous_pattern_sub_agent = Agent(
@@ -67,27 +141,33 @@ previous_pattern_sub_agent = Agent(
 
 pattern_tool = AgentTool(agent=previous_pattern_sub_agent)
 
-logs_classifier_agent = Agent(
-    name="logs_classifier_agent",
+ci_triage_agent = Agent(
+    name="ci_triage_agent",
     model=GEMINI,
     instruction=(
         "Categorize the logs into (env,flake,bug) and suggest actions. "
+        "use the function classifywithrules to classify the logs into (env,flake,bug) and suggest actions"
+        "for figuring out common patterns with req actions."
         "Use the previous_pattern_agent tool to check if a similar failure happened before."
+        "Refer both classifywithrules and previous_pattern_agent to get a better understanding"
+        "of the issue."
+        "If more logs are required use the get_more_logs tool to fetch more logs to get a better understanding"
+        "of the issue."
     ),
-    output_schema=LogsClassifier,
-    tools=[pattern_tool],
+    output_schema=TriageResult,
+    tools=[pattern_tool , get_more_logs , classifywithrules],
     output_key="output"
 )
    
 
-async def run_classifier_agent(logs: str) -> LogsClassifier:
+async def run_ci_triage_agent(logs: str) -> LogsClassifier:
 
     """Send the trimmed logs to logs_classifier_agent and return the parsed output."""
 
     app_name = "ci_triage"
     user_id = "ci_runner"
 
-    runner = InMemoryRunner(agent=logs_classifier_agent, app_name=app_name)
+    runner = InMemoryRunner(agent=ci_triage_agent, app_name=app_name)
     session = await runner.session_service.create_session(
         app_name=app_name,
         user_id=user_id,
@@ -116,32 +196,9 @@ async def run_classifier_agent(logs: str) -> LogsClassifier:
             final_text = "".join(part.text for part in event.content.parts if part.text)
 
     # converts json to Pydantic object
-    return LogsClassifier.model_validate_json(final_text)
+    return TriageResult.model_validate_json(final_text)
 
 
-
-# Most common CI/CD failure log patterns 
-# (pattern_regex, category, triage_action)
-
-SIGNATURES: list[tuple[str, str, str]] = [
-
-    (r"ETIMEDOUT|ECONNRESET|503 Service Unavailable", "env", "retry"),
-    (r"429 Too Many Requests", "env", "retry(backoff)"),
-    (r"exit code 137|\bKilled\b", "env", "escalate(resources)"),
-    (r"No space left on device", "env", "clear(cache)"),
-    (r"401 Unauthorized|token.*expired", "env", "escalate(secret)"),
-    (r"FAILED.*(flaky|timed out waiting)", "flake", "rerun(quarantine)"),
-    (r"AssertionError|expected .* received", "bug", "escalate(error)"),
-]
-
-# Structured output for classifying logs
-@dataclass
-class TriageResult:
-    category: str
-    action: str
-    source: str
-    matched_pattern: str | None
-    reason: str
 
 # 1.Fetches failed job logs
 def fetchfailedlogs(runid: str) -> str:
@@ -160,47 +217,10 @@ def fetchfailedlogs(runid: str) -> str:
         raise RuntimeError(f"gh run view failed: {result.stderr.strip()}")
     return result.stdout
 
-# Trim the last 20000 chars of the log
 
-def trimlogs(rawlogs: str) -> str:
+def run_llm_agent(logs: str) -> TriageResult:
 
-    """Trims the logs"""
-
-    if len(rawlogs) <= 20000:
-        return rawlogs
-
-    return rawlogs[-20000:] # Last 20000 chars
-
-# 2. Classify the logs / check if they match with the comman patterns / do a llm call 
-
-def classifywithrules(logs: str) -> TriageResult | None:
-
-    """Match logs against common regex signatures."""
-    
-    for pattern, category, action in SIGNATURES:
-
-        # re in built regix module for pattern matching 
-        # searchs the logs for the pattern in SIGNATURES -- ignores case
-        match = re.search(pattern, logs, re.IGNORECASE)
-
-        # returns an object
-        if match:
-
-            return TriageResult(
-                category=category,
-                action=action,
-                source="Predefined Rules",
-                matched_pattern=pattern,
-                reason=f"Matched signature pattern: {match[0]}",
-            )
-
-    return None
-
-
-
-def classifywithllm(logs: str) -> TriageResult:
-
-    """Classify logs through LLM"""
+    """Passing logs to the ci_triage_agent"""
 
     # If API key not provided
     if not (os.environ.get("GEMINI_API_KEY")):
@@ -211,11 +231,12 @@ def classifywithllm(logs: str) -> TriageResult:
             source="Not Classified",
             matched_pattern=None,
             reason="GEMINI_API_KEY not set skipped LLM call.",
+            human_action_suggested="",
         )
 
     #calling the llm agent
     try:
-        results = asyncio.run(run_classifier_agent(logs))
+        results = asyncio.run(run_ci_triage_agent(logs))
 
     except Exception as e:
 
@@ -227,6 +248,7 @@ def classifywithllm(logs: str) -> TriageResult:
             source="Not Classified",
             matched_pattern=None,
             reason="LLM call failed skipped LLM call.",
+            human_action_suggested="",
         )
 
 
@@ -234,8 +256,9 @@ def classifywithllm(logs: str) -> TriageResult:
         category=results.category,
         action=results.action,
         source="Classified Through LLm",
-        matched_pattern=None,
+        matched_pattern=results.matched_pattern,
         reason=results.reason,
+        human_action_suggested=results.human_action_suggested,
     )
 
 # 3. execute the action depending upon the category
@@ -283,19 +306,20 @@ def main() -> int:
 
 
     trimmed = trimlogs(rawlogs)
-    result = classifywithrules(trimmed)
-
-    # if result = None  then classifywithllm
-    if not result:
-        result = classifywithllm(trimmed)
+    
+    result = run_llm_agent(trimmed)
     
 
     print(" Triage Decision ")
 
     # converts the result into JSON
-    print(json.dumps(asdict(result), indent=2))
+    print(result.model_dump_json(indent=2))
 
-    execute_action(result, runid, dryrun)
+    # executes the minimal action
+
+    if result.action!="":
+        execute_action(result, runid, dryrun)  
+    
 
     return 0
 
