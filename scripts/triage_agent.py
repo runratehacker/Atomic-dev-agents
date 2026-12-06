@@ -12,12 +12,14 @@ import sys
 from dataclasses import asdict, dataclass
 
 from google.adk import Context, Event
-from google.adk.agents import Agent, WorkflowAgent
+from google.adk.agents import Agent
+from google.adk.tools.agent_tool import AgentTool
 from google.adk.runners import InMemoryRunner
 from google.adk.workflow import node
 from google.genai import types
 from pydantic import BaseModel
 
+from pathlib import Path
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -34,25 +36,46 @@ class PreviousLogs(BaseModel):
     category: str
     signature: str
     confidence_level: int
-    reason: str
-    human_action : str
+    root_cause: str
+    actions_taken_before : list[str]
+    file: str
+    human_action_taken : str
+
+def load_previous_patterns() -> str:
+
+    """Load past CI failure patterns and fixes"""
+
+    patterns_path = Path(__file__).resolve().parents[1] / "fixtures" / "patterns.json"
+
+    return patterns_path.read_text(encoding="utf-8")
+
 
 previous_pattern_sub_agent = Agent(
     name="previous_pattern_agent",
     model=GEMINI,
-    instruction=f"Go through the previous logs \n{logs}\n and find out if there are any similar patterns and suggest actions",
+    instruction=(
+        "Go through the prev CI failure logs and find patterns"
+        "similar to the current log and suggest actions \n\n "
+
+        f"Previous failure patterns JSON:\n{load_previous_patterns()}"
+        "Return the human action taken if present else return empty string"
+        "If minimal actions where taken before return it in actions_taken_before"
+    ),
     output_schema=PreviousLogs,
     output_key="output"
 )
 
-pattern_tool = AgentTool(Agent=previous_pattern_sub_agent)
+pattern_tool = AgentTool(agent=previous_pattern_sub_agent)
 
 logs_classifier_agent = Agent(
     name="logs_classifier_agent",
     model=GEMINI,
-    instruction=f"Categorize the logs into env,flake,bug and suggest actions",
+    instruction=(
+        "Categorize the logs into (env,flake,bug) and suggest actions. "
+        "Use the previous_pattern_agent tool to check if a similar failure happened before."
+    ),
     output_schema=LogsClassifier,
-    tools = [pattern_tool],
+    tools=[pattern_tool],
     output_key="output"
 )
    
