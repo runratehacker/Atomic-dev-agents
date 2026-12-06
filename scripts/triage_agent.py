@@ -11,14 +11,18 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass
 
-from google.adk.agents import Agent
+from google.adk import Context, Event
+from google.adk.agents import Agent, WorkflowAgent
 from google.adk.runners import InMemoryRunner
+from google.adk.workflow import node
 from google.genai import types
 from pydantic import BaseModel
+
 
 from dotenv import load_dotenv
 load_dotenv()
 
+# Model used for the agents
 GEMINI = "gemini-3.5-flash-lite"
 
 class LogsClassifier(BaseModel):
@@ -26,14 +30,32 @@ class LogsClassifier(BaseModel):
     action: str
     reason: str
 
+class PreviousLogs(BaseModel):
+    category: str
+    signature: str
+    confidence_level: int
+    reason: str
+    human_action : str
+
+previous_pattern_sub_agent = Agent(
+    name="previous_pattern_agent",
+    model=GEMINI,
+    instruction=f"Go through the previous logs \n{logs}\n and find out if there are any similar patterns and suggest actions",
+    output_schema=PreviousLogs,
+    output_key="output"
+)
+
+pattern_tool = AgentTool(Agent=previous_pattern_sub_agent)
+
 logs_classifier_agent = Agent(
     name="logs_classifier_agent",
     model=GEMINI,
     instruction=f"Categorize the logs into env,flake,bug and suggest actions",
     output_schema=LogsClassifier,
+    tools = [pattern_tool],
     output_key="output"
 )
-
+   
 
 async def run_classifier_agent(logs: str) -> LogsClassifier:
 
@@ -61,6 +83,11 @@ async def run_classifier_agent(logs: str) -> LogsClassifier:
         session_id=session.id,
         new_message=user_message,
     ):
+        for fc in event.get_function_calls():
+            print(f"[Parent -> Sub-Agent Call] {fc.name}({fc.args})")
+
+        for fr in event.get_function_responses():
+            print(f"[Sub-Agent -> Parent Response] {fr.name} -> {fr.response}\n")
     
         if event.is_final_response() and event.content and event.content.parts:
             final_text = "".join(part.text for part in event.content.parts if part.text)

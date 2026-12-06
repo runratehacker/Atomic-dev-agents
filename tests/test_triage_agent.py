@@ -53,4 +53,4 @@ def test_llm_classify():
     assert result.source == expected_source
     assert result.category != ""
     assert result.action != ""
-    print(result.reason)
+    print(result)
