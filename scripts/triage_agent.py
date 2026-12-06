@@ -229,7 +229,7 @@ def run_llm_agent(logs: str) -> TriageResult:
             category="unknown",
             action="escalate",
             source="Not Classified",
-            matched_pattern=None,
+            matched_pattern="",
             reason="GEMINI_API_KEY not set skipped LLM call.",
             human_action_suggested="",
         )
@@ -246,7 +246,7 @@ def run_llm_agent(logs: str) -> TriageResult:
             category="unknown",
             action="escalate",
             source="Not Classified",
-            matched_pattern=None,
+            matched_pattern="",
             reason="LLM call failed skipped LLM call.",
             human_action_suggested="",
         )
