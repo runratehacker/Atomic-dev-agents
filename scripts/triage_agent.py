@@ -458,38 +458,39 @@ def execute_action(result: TriageResult, runid: str , dryrun: bool) -> None:
         print(f"Category={result.category}, Action={result.action}: {result.reason}")
         # escalates the issue to a human
 
-def human_action(result: TriageResult, runid: str) -> None:
+def human_action(result: TriageResult, runid: str | None) -> None:
 
-    """Escalte issue to human and suggest action to be taken"""
+    """Escalate issue to human via pr comment (if ci intitiated through a pr) or github issue (if push/workflow_run)."""
 
     prnumber = os.environ.get("PRNUMBER")
     actor = os.environ.get("ACTOR")
-    head_branch = os.environ.get("HEAD_BRANCH")
+    head_branch = os.environ.get("HEAD_BRANCH") or "unknown"
+
+    mention = f"@{actor} " if actor else ""
     
-    if not prnumber:
-        print("Could not find PR number")
-        return
-
-    
-    # Post comment to the PR
-    comment_body = f"""
-    **CI Triage Agent Report**
-
-    **Run ID:** {runid}
-    **Category:** {result.category}
-    **Action:** {result.action}
-    **Reason:** {result.reason}
-    **Matched Pattern IDs:** {result.matched_pattern_ids}
-    **Suggested Human Action:** {result.human_action_suggested}
-    """
-
-    subprocess.run(
-        [
-            "gh", "pr", "comment", prnumber, 
-            "--body", comment_body            
-        ],
-        check=True
+    comment_body = (
+        f"{mention}**CI Triage Agent Report**\n\n"
+        f"- **Run ID:** {runid}\n"
+        f"- **Branch:** `{head_branch}`\n"
+        f"- **Category:** `{result.category}` (`{result.pattern_category}`)\n"
+        f"- **Minimal Action:** `{result.action or 'none'}`\n"
+        f"- **Root Cause:** {result.root_cause}\n"
+        f"- **Reason:** {result.reason}\n"
+        f"- **Matched Pattern IDs:** {result.matched_pattern_ids}\n"
+        f"- **Suggested Human Action:** {result.human_action_suggested}\n"
     )
+
+    if prnumber:
+        subprocess.run(
+            ["gh", "pr", "comment", prnumber, "--body", comment_body],
+            check=True,
+        )
+    else:
+        title = f"CI Failure on {head_branch} (Run #{runid})"
+        subprocess.run(
+            ["gh", "issue", "create", "--title", title, "--body", comment_body],
+            check=True,
+        )
 
     
 
