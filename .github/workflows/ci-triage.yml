@@ -14,7 +14,8 @@ jobs:
     permissions:
       actions: read         # For fetching logs
       contents: read        # Can read the contents of the repo
-      pull-requests: write  # create PRs / PR comments 
+      pull-requests: write
+      issues: write  # create PRs / PR comments 
 
     steps:
 
@@ -34,6 +35,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}     
           RUN_ID: ${{ github.event.workflow_run.id }}
+          PRNUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           MAX_ATTEMPTS: "2"
           DRY_RUN: "true"
         run: python scripts/triage_agent.py

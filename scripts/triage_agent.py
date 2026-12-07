@@ -40,7 +40,7 @@ class PreviousLogs(BaseModel):
     file: str = ""
     human_action_taken: str = ""
 
-# Structured output for classifying logs
+# Structured output by the Agent
 class TriageResult(BaseModel):
 
     "if minimal action can be taken out of retry,retry(backoff),rerun,rerun(quarantine)"
@@ -282,6 +282,40 @@ def execute_action(result: TriageResult, runid: str , dryrun: bool) -> None:
         print(f"Category={result.category}, Action={result.action}: {result.reason}")
         # escalates the issue to a human
 
+def human_action(result: TriageResult, runid: str) -> None:
+
+    """Escalte issue to human and suggest action to be taken"""
+
+    prnumber = os.environ.get("PRNUMBER")
+    actor = os.environ.get("ACTOR")
+    head_branch = os.environ.get("HEAD_BRANCH")
+    
+    if not prnumber:
+        print("Could not find PR number")
+        return
+
+    
+    # Post comment to the PR
+    comment_body = f"""
+    **CI Triage Agent Report**
+
+    **Run ID:** {runid}
+    **Category:** {result.category}
+    **Action:** {result.action}
+    **Reason:** {result.reason}
+    **Matched Pattern:** {result.matched_pattern}
+    **Suggested Human Action:** {result.human_action_suggested}
+    """
+
+    subprocess.run(
+        [
+            "gh", "pr", "comment", prnumber, 
+            "--body", comment_body            
+        ],
+        check=True
+    )
+
+    
 
 def main() -> int:
 
@@ -320,6 +354,8 @@ def main() -> int:
     if result.action!="":
         execute_action(result, runid, dryrun)  
     
+    if result.human_action_suggested!="":
+        human_action(result, runid)
 
     return 0
 
