@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 
 from google.adk import Context, Event
 from google.adk.agents import Agent
@@ -193,6 +194,106 @@ def classifywithrules(logs: str) -> LogsClassifier | None:
     return None
 
 
+def save_pattern(
+
+    signature: str,
+    category: str,
+    root_cause: str,
+    minimal_steps: str,
+    file: list[str],
+    recent_changes: str = "",
+    action: str = "",
+    matched_pattern_ids: list[str] | None = None,
+
+) -> dict:
+
+    """Save a new CI failure pattern or update an existing one
+
+    Args:
+        signature: Concise regex or exact error signature from the log.
+        category: One of Repeating, MinimalAction, or HumanNeeded.
+        root_cause: technical root cause of the failure.
+        minimal_steps: Recommended minimal steps to resolve or prevent the failure.
+        file: List of affected file paths extracted from the log.
+        recent_changes: Nearby changes, upstream timeouts, or recurrence context.
+        action: Minimal automated action (e.g. retry, clear(cache)), or empty string.
+        matched_pattern_ids: Existing pattern IDs (e.g. ['pat-001']) if matched by previous_pattern_agent.
+    """
+
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "patterns.json"
+
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+    else:
+        data = {"patterns": []}
+
+    patterns: list[dict] = data.setdefault("patterns", [])
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    runid = os.environ.get("RUN_ID") or "local"
+    branch = os.environ.get("HEAD_BRANCH", "main")
+
+    # If it matches an existing pattern ID  update it
+    matched_ids = set(matched_pattern_ids or [])
+
+    for pattern in patterns:
+
+        if pattern.get("id") in matched_ids:
+
+            if action:
+                pattern.setdefault("action_taken_before", []).append(
+                    {
+                        "run_id": runid,
+                        "action": action,
+                        "outcome": "pending",
+                    }
+                )
+
+            pattern["timestamp"] = timestamp
+
+            for fpath in file:
+                if fpath not in pattern.setdefault("file", []):
+                    pattern["file"].append(fpath)
+            
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            print(f"Updated existing pattern {pattern['id']} in {path}")
+            return {"status": "updated", "id": pattern["id"]}
+
+    # Otherwise append a new pattern with the next sequential ID.
+
+    next_num = len(patterns) + 1
+    existing_ids = {p.get("id") for p in patterns}
+
+    while f"pat-{next_num:03d}" in existing_ids:
+        next_num += 1
+
+    action_history = (
+        [{"run_id": runid, "action": action, "outcome": "pending"}] if action else []
+    )
+
+    new_entry = {
+        "id": f"pat-{next_num:03d}",
+        "signature": signature,
+        "category": category,
+        "root_cause": root_cause,
+        "minimal_steps": minimal_steps,
+        "branch": branch,
+        "file": file,
+        "recent_changes": recent_changes,
+        "action_taken_before": action_history,
+        "action_taken_before_by_human": None,
+        "human_override": False,
+        "human_override_note": None,
+        "timestamp": timestamp,
+    }
+
+    patterns.append(new_entry)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    print(f"Added new pattern {new_entry['id']} to {path}")
+    return {"status": "added", "id": new_entry["id"]}
+
+
 previous_pattern_sub_agent = Agent(
     name="previous_pattern_agent",
     model=GEMINI,
@@ -221,17 +322,20 @@ ci_triage_agent = Agent(
         "Refer both classifywithrules and previous_pattern_agent to get a better understanding"
         "of the issue."
         "If more logs are required use the get_more_logs tool to fetch more logs to get a better understanding"
-        "of the issue."
+        "of the issue. "
+        "Before returning your final TriageResult, call save_pattern with the precise error signature, "
+        "category (Repeating, MinimalAction, or HumanNeeded), root cause, minimal steps, affected file paths, "
+        "and any matched pattern IDs so the failure is recorded."
     ),
     output_schema=TriageResult,
-    tools=[pattern_tool , get_more_logs , classifywithrules],
+    tools=[pattern_tool, get_more_logs, classifywithrules, save_pattern],
     output_key="output"
 )
    
 
 async def run_ci_triage_agent(logs: str) -> LogsClassifier:
 
-    """Send the trimmed logs to logs_classifier_agent and return the parsed output."""
+    """Runs ci_triage_agent with the given logs."""
 
     app_name = "ci_triage"
     user_id = "ci_runner"
