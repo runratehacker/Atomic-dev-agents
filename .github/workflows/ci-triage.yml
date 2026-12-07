@@ -2,7 +2,7 @@ name: CI Triage
 
 on:
   workflow_run:
-    workflows: ["CI"]   # Refers to CI.yml 
+    workflows: ["CI", "CI Synthetic Test"]   # Refers to ci.yml & ci-synthetic-test.yml
     types: [completed]
 
 jobs:

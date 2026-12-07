@@ -1,0 +1,50 @@
+name: CI Synthetic Test
+
+on:
+
+  workflow_dispatch:
+
+    inputs:
+
+      failure_mode:
+        description: "Synthetic failure test (for testing purposes)"
+        required: true
+        default: "postgres_repeat"
+        type: choice
+        options:
+          - timeout
+          - postgres_repeat
+          - terraform_lock
+          - unknown_error
+
+jobs:
+
+  simulate-failure:
+
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Simulate synthetic failure
+
+        run: |
+          case "${{ inputs.failure_mode }}" in
+            timeout)
+              echo "Error: ETIMEDOUT connecting to https://registry.npmjs.org"
+              ;;
+
+            postgres_repeat)
+              echo "FAIL tests/integration/orders.spec.ts"
+              echo "Error: connect ECONNREFUSED 127.0.0.1:5432"
+              ;;
+
+            terraform_lock)
+              echo "Error: Error acquiring the state lock"
+              echo "ConditionalCheckFailedException: Lock ID 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77"
+              ;;
+
+            unknown_error)
+              echo "RuntimeError: Redis cluster slot 14209 is down during checkout"
+              ;;
+
+          esac
+          exit 1
