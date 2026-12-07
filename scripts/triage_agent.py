@@ -28,31 +28,100 @@ load_dotenv()
 GEMINI = "gemini-3.5-flash-lite"
 
 class LogsClassifier(BaseModel):
-    category: str = ""
-    action: str = ""
 
-class PreviousLogs(BaseModel):
-    category: str = ""
-    signature: str = ""
-    confidence_level: int = 0
-    root_cause: str = ""
-    actions_taken_before: list[str] = Field(default_factory=list)
-    file: str = ""
-    human_action_taken: str = ""
+    category: str = Field(
+        default="",
+        description="Failure category should be one of : env, flake, or bug",
+    )
+    action: str = Field(
+        default="",
+        description="Suggested action one of : retry, retry(backoff), escalate(error), clear(cache), rerun, rerun(quarantine)",
+    )
+
+
+class PreviousLogs(BaseModel):    
+
+    category: str = Field(
+        default="",
+        description="pattern category: Repeating , MinimalAction , or HumanNeeded",
+    )
+    signature: list[str] = Field(
+        default_factory=list,
+        description="list of matching error signature or regex from prev failure patterns.",
+    )
+    pattern_ids: list[str] = Field(
+        default_factory=list,
+        description="list of pattern ids that matched",
+    )
+    confidence_level: int = Field(
+        default=0,
+        description="Confidence score from 0 to 100 - the current log matches with some prev pattern",
+    )
+    root_cause: str = Field(
+        default="",
+        description="known root cause from the prev found pattern",
+    )
+    actions_taken_before: list[str] = Field(
+        default_factory=list,
+        description="list of automated or minimal actions previously taken / attempted for this pattern.",
+    )
+    file: list[str] = Field(
+        default_factory=list,
+        description="affected file paths associated with the prev pattern",
+    )
+    human_action_taken: str = Field(
+        default="",
+        description="human action taken if present else return empty string.",
+    )
+
 
 # Structured output by the Agent
-class TriageResult(BaseModel):
+class TriageResult(BaseModel):    
 
-    "if minimal action can be taken out of retry,retry(backoff),rerun,rerun(quarantine)"
-    "set action key with the req minimal action else keep it empty"
-    "if human action needed set it in human_action_suggested else empty string"
-
-    category: str = "unknown"
-    action: str = ""
-    source: str = "Classified Through LLm"
-    matched_pattern: str = ""
-    reason: str = ""
-    human_action_suggested: str = ""
+    category: str = Field(
+        default="unknown",
+        description="Failure type should be one of : env, flake, bug, or unknown.",
+    )
+    pattern_category: str = Field(
+        default="",
+        description="prev pattern category should be one of : Repeating, MinimalAction, or HumanNeeded.",
+    )
+    action: str = Field(
+        default="",
+        description="If a minimal automated action applies should be on of : (retry, retry(backoff), rerun, rerun(quarantine), clear(cache)) if present else empty string.",
+    )
+    source: str = Field(
+        default="Classified Through LLm",
+        description="Should be one of : Predefined Rules, Classified Through LLm, Previous Pattern",
+    )
+    matched_pattern_ids: list[str] = Field(
+        default_factory=list,
+        description="list of matched pattern ids which is returned from the sub-agent",
+    )
+    reason: str = Field(
+        default="",
+        description="explanation of why this category and action was selected.",
+    )
+    root_cause: str = Field(
+        default="",
+        description="What is the root cause of the CI failure?",
+    )
+    minimal_steps: str = Field(
+        default="",
+        description="recommended minimal steps to resolve or prevent this CI failure in the future",
+    )
+    file: list[str] = Field(
+        default_factory=list,
+        description="affected file paths associated with the current CI failure",
+    )
+    recent_changes: str = Field(
+        default="",
+        description="relevant recent changes, upstream timeouts, or recurrence context mentioned in the log",
+    )
+    human_action_suggested: str = Field(
+        default="",
+        description="If human intervention is needed describe the exact fix for the human to review/apply else empty string.",
+    )
 
 def load_previous_patterns() -> str:
 
@@ -227,11 +296,16 @@ def run_llm_agent(logs: str) -> TriageResult:
 
         return TriageResult(
             category="unknown",
-            action="escalate",
+            pattern_category="HumanNeeded",
+            action="",
             source="Not Classified",
-            matched_pattern="",
-            reason="GEMINI_API_KEY not set skipped LLM call.",
-            human_action_suggested="",
+            matched_pattern_ids=[],
+            reason="GEMINI_API_KEY not set - skipped LLM call.",
+            root_cause="",
+            minimal_steps="",
+            file=[],
+            recent_changes="",
+            human_action_suggested="Set GEMINI_API_KEY in the environment or GitHub Secrets",
         )
 
     #calling the llm agent
@@ -244,22 +318,20 @@ def run_llm_agent(logs: str) -> TriageResult:
 
         return TriageResult(
             category="unknown",
-            action="escalate",
+            pattern_category="HumanNeeded",
+            action="",
             source="Not Classified",
-            matched_pattern="",
-            reason="LLM call failed skipped LLM call.",
-            human_action_suggested="",
+            matched_pattern_ids=[],
+            reason=f"LLM call failed {e}",
+            root_cause="",
+            minimal_steps="",
+            file=[],
+            recent_changes="",
+            human_action_suggested="Inspect the CI failure logs manually",
         )
 
 
-    return TriageResult(
-        category=results.category,
-        action=results.action,
-        source="Classified Through LLm",
-        matched_pattern=results.matched_pattern,
-        reason=results.reason,
-        human_action_suggested=results.human_action_suggested,
-    )
+    return results
 
 # 3. execute the action depending upon the category
 
@@ -303,7 +375,7 @@ def human_action(result: TriageResult, runid: str) -> None:
     **Category:** {result.category}
     **Action:** {result.action}
     **Reason:** {result.reason}
-    **Matched Pattern:** {result.matched_pattern}
+    **Matched Pattern IDs:** {result.matched_pattern_ids}
     **Suggested Human Action:** {result.human_action_suggested}
     """
 

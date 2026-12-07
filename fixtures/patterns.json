@@ -8,7 +8,9 @@
       "root_cause": "Postgres service container is not ready when integration tests start, or the service container is misconfigured.",
       "minimal_steps": "Add a pg_isready healthcheck/wait step before running Jest integration tests.",
       "branch": "main",
-      "file": "tests/integration/orders.spec.ts",
+      "file": [
+        "tests/integration/orders.spec.ts"
+      ],
       "recent_changes": "None; identical failure recurred across runs #4181, #4187, #4193, and #4202.",
       "action_taken_before": [
         {
@@ -40,7 +42,9 @@
       "root_cause": "Intermittent upstream npm registry 503 outage affecting dependency downloads across different packages.",
       "minimal_steps": "Retry build job with exponential backoff and track upstream registry incidents.",
       "branch": "main",
-      "file": "package-lock.json",
+      "file": [
+        "package-lock.json"
+      ],
       "recent_changes": "No code changes; occurred on @types/node, lodash, and react-dom across runs #4210, #4214, and #4219.",
       "action_taken_before": [
         {
@@ -67,7 +71,9 @@
       "root_cause": "Corrupted cache archive for key 'node-modules-v3-7f2a'; deploy also failed because container image sha-c81e4f2 was never pushed after an upstream build timeout.",
       "minimal_steps": "Delete cache key 'node-modules-v3-7f2a' via gh cache delete, re-run the build job to push the image, then re-run deploy-staging.",
       "branch": "staging",
-      "file": ".github/workflows/deploy-staging.yml",
+      "file": [
+        ".github/workflows/deploy-staging.yml"
+      ],
       "recent_changes": "Upstream build job timed out before image push.",
       "action_taken_before": [
         {
@@ -99,7 +105,9 @@
       "root_cause": "Shared ubuntu-latest runner ran out of disk space (0.2 GB free) while writing to /home/runner/.cache/eslint.",
       "minimal_steps": "Re-run job on a fresh runner; add disk cleanup (docker system prune -af) or move ESLint cache to a temp directory.",
       "branch": "main",
-      "file": ".github/workflows/lint.yml",
+      "file": [
+        ".github/workflows/lint.yml"
+      ],
       "recent_changes": "None; shared-runner disk exhaustion recurred across runs #3978, #4061, and #4229.",
       "action_taken_before": [
         {
@@ -126,7 +134,9 @@
       "root_cause": "Timezone-dependent unit test failed because the runner uses UTC while the test expects Asia/Calcutta.",
       "minimal_steps": "Set TZ=Asia/Calcutta in the job environment or mock the system clock inside src/utils/date.spec.ts.",
       "branch": "feat/date-formatting",
-      "file": "src/utils/date.spec.ts",
+      "file": [
+        "src/utils/date.spec.ts"
+      ],
       "recent_changes": "None; prior runs only passed when UTC date matched Asia/Calcutta date.",
       "action_taken_before": [],
       "action_taken_before_by_human": null,
@@ -142,7 +152,9 @@
       "root_cause": "Orphaned Terraform state lock (ID 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77) left behind when ci-runner@build-agent-14 was killed or timed out during apply.",
       "minimal_steps": "Verify build-agent-14 is offline, run 'terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77', then run 'terraform plan' before applying.",
       "branch": "main",
-      "file": "prod/network/terraform.tfstate",
+      "file": [
+        "prod/network/terraform.tfstate"
+      ],
       "recent_changes": "Previous infra-apply run started at 2026-12-05T16:02:11Z and never released the lock.",
       "action_taken_before": [],
       "action_taken_before_by_human": "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying.",
@@ -158,7 +170,10 @@
       "root_cause": "Stripe SDK major upgrade (^14.25.0 -> ^17.0.0) introduced breaking TypeScript export and property name changes without corresponding code updates.",
       "minimal_steps": "Update imports/fields in src/webhooks/stripe.ts and src/services/payment.ts for Stripe v17, or temporarily pin stripe to ~14.25.0.",
       "branch": "main",
-      "file": "src/services/payment.ts, src/webhooks/stripe.ts",
+      "file": [
+        "src/services/payment.ts",
+        "src/webhooks/stripe.ts"
+      ],
       "recent_changes": "Dependabot PR merged at 2026-12-05T18:10:00Z bumping stripe from ^14.25.0 to ^17.0.0 in package.json.",
       "action_taken_before": [],
       "action_taken_before_by_human": "Temporarily pinned stripe to ~14.25.0 to unblock main, then opened a follow-up PR migrating imports and payment_method_types to v17.",
@@ -174,7 +189,9 @@
       "root_cause": "Azure Entra ID client secret for service principal 'ci-deployer' (Key ID 3f8a...c921) expired at 2026-12-05T23:59:59Z with no rotation process.",
       "minimal_steps": "Admin creates a new client secret (<=180 days), updates AZURE_CLIENT_SECRET via gh secret set, removes expired key, and adds a scheduled expiry alert.",
       "branch": "main",
-      "file": ".github/workflows/deploy-prod.yml",
+      "file": [
+        ".github/workflows/deploy-prod.yml"
+      ],
       "recent_changes": "Secret reached its 365-day expiration timestamp.",
       "action_taken_before": [],
       "action_taken_before_by_human": "Generated a new 180-day client secret in Entra ID, updated AZURE_CLIENT_SECRET via `gh secret set`, and removed the expired key.",

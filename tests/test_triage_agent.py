@@ -52,5 +52,5 @@ def test_llm_classify():
     )
     assert result.source == expected_source
     assert result.category != ""
-    assert result.action != ""
+    assert result.action != "" or result.human_action_suggested != ""
     print(result)
