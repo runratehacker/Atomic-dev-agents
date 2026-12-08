@@ -152,13 +152,19 @@
         "prod/network/terraform.tfstate"
       ],
       "recent_changes": "Previous infra-apply run started at 2026-12-05T16:02:11Z and never released the lock.",
-      "action_taken_before": [],
+      "action_taken_before": [
+        {
+          "run_id": "48150332646",
+          "action": "retry(backoff)",
+          "outcome": "pending"
+        }
+      ],
       "action_taken_before_by_human": [
         "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying."
       ],
       "human_override": true,
       "human_override_note": "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption.",
-      "timestamp": "2026-12-06T10:31:00Z"
+      "timestamp": "2026-12-08T20:09:45Z"
     },
     {
       "id": "pat-007",
