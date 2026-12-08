@@ -1,0 +1,45 @@
+name: CI Feedback
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  feedback:
+    if: github.event.comment.user.type != 'Bot' && contains(github.event.issue.body, 'CI Triage Agent Report')
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run feedback loop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          DRY_RUN: "false"
+        run: python scripts/triage_feedback_agent.py
+
+      - name: Commit updated patterns.json
+        run: |
+          if ! git diff --quiet fixtures/patterns.json; then
+            git config user.name "ci-triage-bot"
+            git config user.email "ci-triage-bot@users.noreply.github.com"
+            git add fixtures/patterns.json
+            git commit -m "chore: record human triage feedback [skip ci]"
+            git push
+          fi
