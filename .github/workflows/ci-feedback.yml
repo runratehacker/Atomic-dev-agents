@@ -31,7 +31,7 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
-          DRY_RUN: "false"
+          
         run: python scripts/triage_feedback_agent.py
 
       - name: Commit updated patterns.json
