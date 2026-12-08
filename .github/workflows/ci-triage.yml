@@ -13,9 +13,9 @@ jobs:
 
     permissions:
       actions: read         # For fetching logs
-      contents: read        # Can read the contents of the repo
+      contents: write       # Can read repo & push 
       pull-requests: write
-      issues: write  # create PRs / PR comments 
+      issues: write  # create PRs / PR comments / issues
 
     steps:
 
@@ -41,3 +41,14 @@ jobs:
           MAX_ATTEMPTS: "2"
           DRY_RUN: "true"
         run: python scripts/triage_agent.py
+
+      - name: Commit updated patterns.json
+
+        run: |
+          if ! git diff --quiet fixtures/patterns.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add fixtures/patterns.json
+            git commit -m "chore: update ci failure patterns" -m "[skip ci]"
+            git push
+          fi
