@@ -149,6 +149,7 @@ SIGNATURES: list[tuple[str, str, str]] = [
 
 # Trim the last 20000 chars of the log
 log_copy = ""
+last_saved_pattern_id = ""
 
 
 def trimlogs(rawlogs: str) -> str:
@@ -220,6 +221,7 @@ def save_pattern(
         matched_pattern_ids: Existing pattern IDs (e.g. ['pat-001']) if matched by previous_pattern_agent.
     """
 
+    global last_saved_pattern_id
     path = Path(__file__).resolve().parents[1] / "fixtures" / "patterns.json"
 
     if path.exists():
@@ -256,6 +258,7 @@ def save_pattern(
             
             path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
+            last_saved_pattern_id = pattern["id"]
             print(f"Updated existing pattern {pattern['id']} in {path}")
             return {"status": "updated", "id": pattern["id"]}
 
@@ -290,6 +293,7 @@ def save_pattern(
     patterns.append(new_entry)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
+    last_saved_pattern_id = new_entry["id"]
     print(f"Added new pattern {new_entry['id']} to {path}")
     return {"status": "added", "id": new_entry["id"]}
 
@@ -467,10 +471,14 @@ def human_action(result: TriageResult, runid: str | None) -> None:
     head_branch = os.environ.get("HEAD_BRANCH") or "unknown"
 
     mention = f"@{actor} " if actor else ""
-    
+    pattern_id = last_saved_pattern_id or (
+        result.matched_pattern_ids[0] if result.matched_pattern_ids else "none"
+    )
+
     comment_body = (
         f"{mention}**CI Triage Agent Report**\n\n"
         f"- **Run ID:** {runid}\n"
+        f"- **Pattern ID:** `{pattern_id}`\n"
         f"- **Branch:** `{head_branch}`\n"
         f"- **Category:** `{result.category}` (`{result.pattern_category}`)\n"
         f"- **Minimal Action:** `{result.action or 'none'}`\n"
