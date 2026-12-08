@@ -28,7 +28,9 @@
           "outcome": "failed"
         }
       ],
-      "action_taken_before_by_human": "Added a pg_isready wait loop before Jest in the integration-tests workflow after 3 failed retries.",
+      "action_taken_before_by_human": [
+        "Added a pg_isready wait loop before Jest in the integration-tests workflow after 3 failed retries."
+      ],
       "human_override": true,
       "human_override_note": "Retries kept failing; engineer escalated to fix Postgres readiness check in workflow.",
       "timestamp": "2026-12-04T15:27:00Z"
@@ -56,7 +58,7 @@
           "outcome": "passed"
         }
       ],
-      "action_taken_before_by_human": null,
+      "action_taken_before_by_human": [],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T07:33:00Z"
@@ -89,7 +91,7 @@
           "outcome": "passed"
         }
       ],
-      "action_taken_before_by_human": null,
+      "action_taken_before_by_human": [],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T09:50:00Z"
@@ -117,7 +119,7 @@
           "outcome": "passed"
         }
       ],
-      "action_taken_before_by_human": null,
+      "action_taken_before_by_human": [],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T10:02:00Z"
@@ -134,7 +136,7 @@
       ],
       "recent_changes": "None; prior runs only passed when UTC date matched Asia/Calcutta date.",
       "action_taken_before": [],
-      "action_taken_before_by_human": null,
+      "action_taken_before_by_human": [],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T10:20:00Z"
@@ -151,7 +153,9 @@
       ],
       "recent_changes": "Previous infra-apply run started at 2026-12-05T16:02:11Z and never released the lock.",
       "action_taken_before": [],
-      "action_taken_before_by_human": "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying.",
+      "action_taken_before_by_human": [
+        "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying."
+      ],
       "human_override": true,
       "human_override_note": "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption.",
       "timestamp": "2026-12-06T10:31:00Z"
@@ -169,7 +173,9 @@
       ],
       "recent_changes": "Dependabot PR merged at 2026-12-05T18:10:00Z bumping stripe from ^14.25.0 to ^17.0.0 in package.json.",
       "action_taken_before": [],
-      "action_taken_before_by_human": "Temporarily pinned stripe to ~14.25.0 to unblock main, then opened a follow-up PR migrating imports and payment_method_types to v17.",
+      "action_taken_before_by_human": [
+        "Temporarily pinned stripe to ~14.25.0 to unblock main, then opened a follow-up PR migrating imports and payment_method_types to v17."
+      ],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T10:44:00Z"
@@ -186,7 +192,9 @@
       ],
       "recent_changes": "Secret reached its 365-day expiration timestamp.",
       "action_taken_before": [],
-      "action_taken_before_by_human": "Generated a new 180-day client secret in Entra ID, updated AZURE_CLIENT_SECRET via `gh secret set`, and removed the expired key.",
+      "action_taken_before_by_human": [
+        "Generated a new 180-day client secret in Entra ID, updated AZURE_CLIENT_SECRET via `gh secret set`, and removed the expired key."
+      ],
       "human_override": false,
       "human_override_note": null,
       "timestamp": "2026-12-06T11:05:00Z"

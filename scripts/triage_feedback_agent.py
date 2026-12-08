@@ -32,9 +32,9 @@ class FeedbackResult(BaseModel):
         default=False,
         description="true if the human rejected or replaced the agent's suggested action with a different action.",
     )
-    action_taken_before_by_human: str = Field(
-        default="",
-        description="Action taken by the human",
+    action_taken_before_by_human: list[str] = Field(
+        default_factory=list,
+        description="List of actions taken by the human",
     )
     human_override_note: str = Field(
         default="",
@@ -84,7 +84,15 @@ def update_pattern_with_feedback(
 
         if pattern.get("id") == pattern_id:
 
-            pattern["action_taken_before_by_human"] = action_taken_by_human
+            existing_actions = pattern.get("action_taken_before_by_human")
+
+            if not isinstance(existing_actions, list):
+                existing_actions = [existing_actions] if existing_actions else []
+                
+            if action_taken_by_human and action_taken_by_human not in existing_actions:
+                existing_actions.append(action_taken_by_human)
+
+            pattern["action_taken_before_by_human"] = existing_actions
             pattern["human_override"] = human_override
             pattern["human_override_note"] = human_override_note or None
 

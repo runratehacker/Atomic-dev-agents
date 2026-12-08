@@ -70,9 +70,9 @@ class PreviousLogs(BaseModel):
         default_factory=list,
         description="affected file paths associated with the prev pattern",
     )
-    human_action_taken: str = Field(
-        default="",
-        description="human action taken if present else return empty string.",
+    human_action_taken: list[str] = Field(
+        default_factory=list,
+        description="List of actions previously taken by humans if present, else empty list.",
     )
 
 
@@ -281,7 +281,7 @@ def save_pattern(
         "file": file,
         "recent_changes": recent_changes,
         "action_taken_before": action_history,
-        "action_taken_before_by_human": None,
+        "action_taken_before_by_human": [],
         "human_override": False,
         "human_override_note": None,
         "timestamp": timestamp,
