@@ -148,7 +148,7 @@
       "signature": "Error acquiring the state lock|ConditionalCheckFailedException",
       "category": "HumanNeeded",
       "root_cause": "Orphaned Terraform state lock (ID 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77) left behind when ci-runner@build-agent-14 was killed or timed out during apply.",
-      "minimal_steps": "Verify build-agent-14 is offline, run 'terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77', then run 'terraform plan' before applying.",
+      "minimal_steps": "Wait for active cloud operations (e.g. database migrations) to finish before attempting force-unlock, or verify active operations via cloud console before forcing state unlock.",
       "branch": "main",
       "file": [
         "prod/network/terraform.tfstate"
@@ -162,13 +162,15 @@
         }
       ],
       "action_taken_before_by_human": [
-        "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying."
+        "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying.",
+        "Waited 10 mins for the lock to release naturally as the previous runner was finishing a slow database migration. Avoided force-unlocking without checking active cloud operations first."
       ],
       "human_override": true,
       "human_override_note": [
-        "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption."
+        "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption.",
+        "The lock released naturally after the slow database migration completed; force-unlocking prematurely could have caused state corruption."
       ],
-      "timestamp": "2026-12-08T20:09:45Z"
+      "timestamp": "2026-12-09T21:49:29Z"
     },
     {
       "id": "pat-007",
