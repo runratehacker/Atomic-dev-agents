@@ -32,7 +32,9 @@
         "Added a pg_isready wait loop before Jest in the integration-tests workflow after 3 failed retries."
       ],
       "human_override": true,
-      "human_override_note": "Retries kept failing; engineer escalated to fix Postgres readiness check in workflow.",
+      "human_override_note": [
+        "Retries kept failing engineer escalated to fix Postgres readiness check in workflow."
+      ],
       "timestamp": "2026-12-04T15:27:00Z"
     },
     {
@@ -60,7 +62,7 @@
       ],
       "action_taken_before_by_human": [],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T07:33:00Z"
     },
     {
@@ -93,7 +95,7 @@
       ],
       "action_taken_before_by_human": [],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T09:50:00Z"
     },
     {
@@ -121,7 +123,7 @@
       ],
       "action_taken_before_by_human": [],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T10:02:00Z"
     },
     {
@@ -138,7 +140,7 @@
       "action_taken_before": [],
       "action_taken_before_by_human": [],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T10:20:00Z"
     },
     {
@@ -163,7 +165,9 @@
         "Verified build-agent-14 was offline, ran `terraform force-unlock -force 7c9e2a10-4f1b-8d3e-b2aa-91f0c44d8e77`, then checked `terraform plan` before applying."
       ],
       "human_override": true,
-      "human_override_note": "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption.",
+      "human_override_note": [
+        "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption."
+      ],
       "timestamp": "2026-12-08T20:09:45Z"
     },
     {
@@ -183,7 +187,7 @@
         "Temporarily pinned stripe to ~14.25.0 to unblock main, then opened a follow-up PR migrating imports and payment_method_types to v17."
       ],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T10:44:00Z"
     },
     {
@@ -202,7 +206,7 @@
         "Generated a new 180-day client secret in Entra ID, updated AZURE_CLIENT_SECRET via `gh secret set`, and removed the expired key."
       ],
       "human_override": false,
-      "human_override_note": null,
+      "human_override_note": [],
       "timestamp": "2026-12-06T11:05:00Z"
     }
   ]

@@ -36,9 +36,9 @@ class FeedbackResult(BaseModel):
         default_factory=list,
         description="List of actions taken by the human",
     )
-    human_override_note: str = Field(
-        default="",
-        description="explanation of why the human overrode the agent's suggestion else empty string if not an override.",
+    human_override_note: list[str] = Field(
+        default_factory=list,
+        description="List of explanations for why the human overrode the agent's suggestion, or empty list if not an override.",
     )
     reply_message: str = Field(
         default="",
@@ -94,7 +94,12 @@ def update_pattern_with_feedback(
 
             pattern["action_taken_before_by_human"] = existing_actions
             pattern["human_override"] = human_override
-            pattern["human_override_note"] = human_override_note or None
+            existing_notes = pattern.get("human_override_note")
+            if not isinstance(existing_notes, list):
+                existing_notes = [existing_notes] if existing_notes else []
+            if human_override_note and human_override_note not in existing_notes:
+                existing_notes.append(human_override_note)
+            pattern["human_override_note"] = existing_notes
 
             if minimal_steps:
                 pattern["minimal_steps"] = minimal_steps

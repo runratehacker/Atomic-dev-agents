@@ -287,7 +287,7 @@ def save_pattern(
         "action_taken_before": action_history,
         "action_taken_before_by_human": [],
         "human_override": False,
-        "human_override_note": None,
+        "human_override_note": [],
         "timestamp": timestamp,
     }
 
