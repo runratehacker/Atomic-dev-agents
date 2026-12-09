@@ -465,40 +465,60 @@ def execute_action(result: TriageResult, runid: str , dryrun: bool) -> None:
 def human_action(result: TriageResult, runid: str | None) -> None:
 
     """Escalate issue to human via pr comment (if ci intitiated through a pr) or github issue (if push/workflow_run)."""
+     
 
     prnumber = os.environ.get("PRNUMBER")
     actor = os.environ.get("ACTOR")
     head_branch = os.environ.get("HEAD_BRANCH") or "unknown"
+    # Git commit hash
+    head_sha = os.environ.get("HEAD_SHA")
 
     mention = f"@{actor} " if actor else ""
     pattern_id = last_saved_pattern_id or (
         result.matched_pattern_ids[0] if result.matched_pattern_ids else "none"
     )
 
-    comment_body = (
-        f"{mention}**CI Triage Agent Report**\n\n"
-        f"- **Run ID:** {runid}\n"
-        f"- **Pattern ID:** `{pattern_id}`\n"
-        f"- **Branch:** `{head_branch}`\n"
-        f"- **Category:** `{result.category}` (`{result.pattern_category}`)\n"
-        f"- **Minimal Action:** `{result.action or 'none'}`\n"
-        f"- **Root Cause:** {result.root_cause}\n"
-        f"- **Reason:** {result.reason}\n"
-        f"- **Matched Pattern IDs:** {result.matched_pattern_ids}\n"
-        f"- **Suggested Human Action:** {result.human_action_suggested}\n"
-    )
+    # If the LLM call failed comment on the commit
+    if result.category == "unknown":
+        commit_comment = (
+            f"{mention}**CI Triage Agent Report (LLM call failed)**\n\n"
+            f"- **Category:** (`{result.pattern_category}`)\n"
+            f"- **Reason:**  {result.reason}\n"
+            f"- **Suggested Human Action:** {result.human_action_suggested}\n"
+        )
 
-    if prnumber:
-        subprocess.run(
-            ["gh", "pr", "comment", prnumber, "--body", comment_body],
-            check=True,
-        )
+        if head_sha:
+            subprocess.run(
+                ["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{head_sha}/comments", "-f", f"body={commit_comment}"],
+                check=True,
+            )
+
+    # If the LLM call was successfull
     else:
-        title = f"CI Failure on {head_branch} (Run #{runid})"
-        subprocess.run(
-            ["gh", "issue", "create", "--title", title, "--body", comment_body],
-            check=True,
+        comment_body = (
+            f"{mention}**CI Triage Agent Report**\n\n"
+            f"- **Run ID:** {runid}\n"
+            f"- **Pattern ID:** `{pattern_id}`\n"
+            f"- **Branch:** `{head_branch}`\n"
+            f"- **Category:** `{result.category}` (`{result.pattern_category}`)\n"
+            f"- **Minimal Action:** `{result.action or 'none'}`\n"
+            f"- **Root Cause:** {result.root_cause}\n"
+            f"- **Reason:** {result.reason}\n"
+            f"- **Matched Pattern IDs:** {result.matched_pattern_ids}\n"
+            f"- **Suggested Human Action:** {result.human_action_suggested}\n"
         )
+
+        if prnumber:
+            subprocess.run(
+                ["gh", "pr", "comment", prnumber, "--body", comment_body],
+                check=True,
+            )
+        else:
+            title = f"CI Failure on {head_branch} (Run #{runid})"
+            subprocess.run(
+                ["gh", "issue", "create", "--title", title, "--body", comment_body],
+                check=True,
+            )
 
     
 
