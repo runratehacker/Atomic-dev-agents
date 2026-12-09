@@ -461,6 +461,25 @@ def get_run_attempt(runid: str) -> int:
     return 1
 
 
+def post_commit_comment(message: str) -> None:
+
+    """Put a status update comment on the failed commit"""    
+
+    head_sha = os.environ.get("HEAD_SHA")
+    actor = os.environ.get("ACTOR")
+    
+    if not head_sha:
+        return
+
+    mention = f"@{actor} " if actor else ""
+    body = f"{mention}**CI Triage Agent Update**\n\n{message}"
+
+    subprocess.run(
+        ["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{head_sha}/comments", "-f", f"body={body}"],
+        check=False,
+    )
+
+
 def clear_branch_caches(branch: str) -> list[str]:
 
     """Delete github actions caches for a given branch."""
@@ -474,7 +493,7 @@ def clear_branch_caches(branch: str) -> list[str]:
     )
 
     if result.returncode != 0 or not result.stdout.strip():
-        print(f"No caches found to clear for branch {branch!r}")
+        post_commit_comment(f"No caches found to clear for branch {branch!r}")
         return []
 
     caches = json.loads(result.stdout)
@@ -497,10 +516,10 @@ def clear_branch_caches(branch: str) -> list[str]:
         if delete_cache.returncode == 0:
             # add cache key to deleted_keys list
             deleted_keys.append(cache_key)
-            print(f"Deleted cache {cache_key!r} (id={cache_id})")
+            post_commit_comment(f"Deleted cache {cache_key!r} (id={cache_id})")
 
         else:
-            print(f"Failed to delete cache {cache_key!r}: {delete_cache.stderr.strip()}")
+            post_commit_comment(f"Failed to delete cache {cache_key!r}: {delete_cache.stderr.strip()}")
 
     return deleted_keys
 
@@ -514,13 +533,13 @@ def execute_action(result: TriageResult, runid: str | None) -> None:
     max_attempts = int(os.environ.get("MAX_ATTEMPTS", "2"))
 
     if not runid:
-        print(f"No run_id provided - skipping automated action={action!r}.")
+        post_commit_comment(f"No run_id provided - skipping automated action={action!r}.")
         return
 
     attempt = get_run_attempt(runid)
 
     if attempt >= max_attempts:
-        print(f"Run #{runid} reached max attempts ({attempt}/{max_attempts}) -> skipping rerun")
+        post_commit_comment(f"Run #{runid} reached max attempts ({attempt}/{max_attempts}) -> skipping rerun")
         return
 
     if action in {"retry", "rerun"}:
@@ -531,7 +550,7 @@ def execute_action(result: TriageResult, runid: str | None) -> None:
 
         delay_seconds = min(30 * (2 ** (attempt - 1)), 120)
 
-        print(f"Waiting for {delay_seconds}s before rerunning run #{runid} (attempt {attempt})...")
+        post_commit_comment(f"Waiting for {delay_seconds}s before rerunning run #{runid} (attempt {attempt})...")
 
         time.sleep(delay_seconds)
 
@@ -563,7 +582,7 @@ def execute_action(result: TriageResult, runid: str | None) -> None:
         )
 
     else:
-        print(f"Category={result.category}, Action={action}: {result.reason}")
+        post_commit_comment(f"Category={result.category}, Action={action}: {result.reason}")
 
 
 def human_action(result: TriageResult, runid: str | None) -> None:
