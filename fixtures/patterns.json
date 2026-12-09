@@ -164,7 +164,7 @@
       ],
       "human_override": true,
       "human_override_note": "Blocked automatic retry/unlock; requires human verification that old runner is dead to avoid prod state corruption.",
-      "timestamp": "2026-12-08T20:09:45Z"
+      "timestamp": "2026-12-09T21:19:34Z"
     },
     {
       "id": "pat-007",
