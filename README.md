@@ -7,7 +7,7 @@ Whenever a CI pipeline fails it goes through the error logs and tries to solve t
 ## Features 
 
 ### 1. Context and log management:
-Keeps only the last 20K chars of the logs by default and fetches more logs if needed by the agent for a better understanding of the issue. It goes through common repeating regex signatures to classify the logs first and uses LLM reasoning when needed.
+Keeps only the last 20K chars of the logs by default and fetches more logs if needed by the agent for a better understanding of the issue. It goes through common repeating regex signatures to classify the logs first and uses LLM reasoning if needed to classify the logs.
 
 ### 2. Minimal actions:
 If the issue can be resolved through minimal actions like retry, retry(backoff), clear(cache), rerun, rerun(quarantine) the agent tries to solve the issue itself through these actions.
@@ -16,10 +16,10 @@ If the issue can be resolved through minimal actions like retry, retry(backoff),
 It goes through prev CI failure patterns and calculates a confidence level score that the current issue matches with a prev pattern. Accordingly if a minimal action exists the agent itself tries to resolve the issue by taking the prev pattern into ref. Else it goes through the prev action taken by the human and escalates the issue to the human.
 
 ### 4. Escalates issue to human:
-If the issue can't be resolved by minimal actions by the agent itself then it goes through the error logs to understand and finds the root cause for the issue. It notifies the human with a suggested fix by raising an issue (for manual push) / comments on the PR. If it matches a prev pattern it includes the prev action taken by the human to resolve the issue.
+If the issue can't be resolved by minimal actions by the agent itself then it goes through the error logs to understand and finds the root cause for the issue. It notifies the human with a suggested fix by raising an issue (for manual push) / comments on the PR. If it matches a prev CI failure pattern it includes the prev action taken by the human to resolve the issue in the issue / comment.
 
 ### 5. Feedback loop:
-If the human takes a new action different from the suggested fix then he can comment on th PR / issue and the agent adds the new action to the prev pattern.
+If the human takes a new action different from the suggested fix then he can comment on the PR / issue and the agent saves the new action to the patterns.
 
 ![CI Triage agent](./assets/CI-triage-agent.png)
 
@@ -40,6 +40,18 @@ If the human takes a new action different from the suggested fix then he can com
 - Go to actions tab of your repo -> CI Synthetic Test
 Click on run workflow and select a failure mode and watch CI Triage Agent run.
 - Comment on the issue or the PR to run the CI triage feedback agent.
+
+---
+
+## Example Output
+
+### Issue raised by CI triage agent:
+
+![Issue-raised-by-agent](./assets/Issue-raised-by-agent.png)
+
+### Human Override & Feedback Agent Response:
+
+![Feedback-agent](./assets/Feedback-agent.png)
 
 
   
