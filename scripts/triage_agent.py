@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
@@ -443,24 +444,127 @@ def run_llm_agent(logs: str) -> TriageResult:
 
 # 3. execute the action depending upon the category
 
-def execute_action(result: TriageResult, runid: str , dryrun: bool) -> None:
+def get_run_attempt(runid: str) -> int:
 
-    """Run actions based on the log"""
+    """Returns the current attempt number of a running a Ci workflow"""
 
-    # For checking if LLM response is accurate
-    if dryrun:
-        print(f"Would execute action={result.action!r} for runid={runid}")
+    result = subprocess.run(
+        ["gh", "run", "view", runid, "--json", "attempt", "-q", ".attempt"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if result.returncode == 0 and result.stdout.strip().isdigit():
+        return int(result.stdout.strip())
+
+    return 1
+
+
+def clear_branch_caches(branch: str) -> list[str]:
+
+    """Delete github actions caches for a given branch."""
+
+    # Get all the caches - returns a json of cache id and key
+    result = subprocess.run(
+        ["gh", "cache", "list", "--ref", f"refs/heads/{branch}", "--json", "id,key"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if result.returncode != 0 or not result.stdout.strip():
+        print(f"No caches found to clear for branch {branch!r}")
+        return []
+
+    caches = json.loads(result.stdout)
+
+    deleted_keys: list[str] = []
+
+    for cache in caches:
+
+        cache_id = str(cache.get("id", ""))
+        cache_key = str(cache.get("key", ""))
+
+        # delete the caches with its cache id
+        delete_cache = subprocess.run(
+            ["gh", "cache", "delete", cache_id],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        if delete_cache.returncode == 0:
+            # add cache key to deleted_keys list
+            deleted_keys.append(cache_key)
+            print(f"Deleted cache {cache_key!r} (id={cache_id})")
+
+        else:
+            print(f"Failed to delete cache {cache_key!r}: {delete_cache.stderr.strip()}")
+
+    return deleted_keys
+
+
+def execute_action(result: TriageResult, runid: str | None) -> None:
+
+    """Run minimal automated actions based on the triage result"""
+
+    action = result.action.strip()    
+    head_branch = os.environ.get("HEAD_BRANCH") or "main"
+    max_attempts = int(os.environ.get("MAX_ATTEMPTS", "2"))
+
+    if not runid:
+        print(f"No run_id provided - skipping automated action={action!r}.")
         return
 
-    # rerun the failed log
-    if result.action in {"retry", "retry(backoff)"} and runid:
+    attempt = get_run_attempt(runid)
+
+    if attempt >= max_attempts:
+        print(f"Run #{runid} reached max attempts ({attempt}/{max_attempts}) -> skipping rerun")
+        return
+
+    if action in {"retry", "rerun"}:
 
         subprocess.run(["gh", "run", "rerun", runid, "--failed"], check=True)
-        # runs (gh run rerun <run_id> --failed) in the environment
+
+    elif action == "retry(backoff)":
+
+        delay_seconds = min(30 * (2 ** (attempt - 1)), 120)
+
+        print(f"Waiting for {delay_seconds}s before rerunning run #{runid} (attempt {attempt})...")
+
+        time.sleep(delay_seconds)
+
+        subprocess.run(["gh", "run", "rerun", runid, "--failed"], check=True)
+
+    elif action == "clear(cache)":
+
+        clear_branch_caches(head_branch)
+        # rerun after clearing all the caches
+        subprocess.run(["gh", "run", "rerun", runid, "--failed"], check=True)
+
+    elif action == "rerun(quarantine)":
+
+        subprocess.run(["gh", "run", "rerun", runid, "--failed"], check=True)
+
+        quarantine_body = (
+
+            f"**Flaky Test Quarantine Notice**\n\n"
+            f"- **Run ID:** {runid}\n"
+            f"- **Branch:** `{head_branch}`\n"
+            f"- **Affected Files:** {result.file}\n"
+            f"- **Reason:** {result.reason}\n"
+            f"- **Action Taken:** Reran failed jobs - consider quarantining the flaky test."
+        )
+
+        subprocess.run(
+            ["gh", "issue", "create", "--title", f"Flaky test detected on {head_branch} (Run #{runid})", "--body", quarantine_body],
+            check=False,
+        )
 
     else:
-        print(f"Category={result.category}, Action={result.action}: {result.reason}")
-        # escalates the issue to a human
+        print(f"Category={result.category}, Action={action}: {result.reason}")
+
 
 def human_action(result: TriageResult, runid: str | None) -> None:
 
@@ -532,7 +636,6 @@ def main() -> int:
     # can run (python3 triage_agent.py --log-file sample.log) for testing locally
 
     runid = os.environ.get("RUN_ID")
-    dryrun = os.environ.get("DRY_RUN", "true").lower() == "true"
 
     if args.log_file:
 
@@ -557,7 +660,7 @@ def main() -> int:
     # executes the minimal action
 
     if result.action!="":
-        execute_action(result, runid, dryrun)  
+        execute_action(result, runid)
     
     if result.human_action_suggested!="":
         human_action(result, runid)

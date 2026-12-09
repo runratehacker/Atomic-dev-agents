@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      actions: read         # For fetching logs
+      actions: write        # For fetching logs, rerunning failed jobs, and clearing caches
       contents: write       # Can read repo & push 
       pull-requests: write
       issues: write  # create PRs / PR comments / issues
@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run triage agent (dry-run)
+      - name: Run triage agent
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}     
@@ -40,7 +40,6 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           MAX_ATTEMPTS: "2"
-          DRY_RUN: "true"
         run: python scripts/triage_agent.py
 
       - name: Commit updated patterns.json
