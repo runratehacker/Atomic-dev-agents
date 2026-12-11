@@ -208,6 +208,32 @@ def process_human_feedback(issue_body: str, comment_author: str, comment_body: s
         )
 
 
+def fetch_latest_pr_triage_report(pr_number: str) -> str:
+
+    """Fetch the latest CI Triage Agent Report comment made on a pull request."""
+
+    result = subprocess.run(
+        ["gh", "pr", "view", pr_number, "--json", "comments"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    if result.returncode != 0 or not result.stdout.strip():
+        return ""
+
+    comments = json.loads(result.stdout).get("comments", [])
+
+    # reversed to get the latest agent report comment
+    for comment in reversed(comments):
+        body = comment.get("body", "")
+
+        if "CI Triage Agent Report" in body:
+            return body
+
+    return ""
+
+
 def post_confirmation_comment(issue_number: str | None, result: FeedbackResult) -> None:
 
     """Confirmotion comment that the fix/override has been recorded"""
@@ -225,12 +251,23 @@ def main() -> int:
 
     issue_number = os.environ.get("ISSUE_NUMBER")
     issue_body = os.environ.get("ISSUE_BODY", "")
+    ispr = os.environ.get("IS_PR", "false").lower() == "true"
     comment_body = os.environ.get("COMMENT_BODY", "")
     comment_author = os.environ.get("COMMENT_AUTHOR", "")
 
     if not comment_body.strip():
         print("No comment body provided")
         return 0
+
+    if ispr and issue_number:
+
+        triage_report = fetch_latest_pr_triage_report(issue_number)
+
+        if not triage_report:
+            print("No CI Triage Agent Report found on this PR")
+            return 0
+
+        issue_body = triage_report
 
     result = process_human_feedback(issue_body, comment_author, comment_body)
 

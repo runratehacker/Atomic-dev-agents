@@ -5,13 +5,15 @@ on:
     types: [created]
 
 jobs:
+  # Is triggered when a human comments on an issue raised by the agent / agent report for a pull req
   feedback:
-    if: github.event.comment.user.type != 'Bot' && contains(github.event.issue.body, 'CI Triage Agent Report')
+    if: github.event.comment.user.type != 'Bot' && (contains(github.event.issue.body, 'CI Triage Agent Report') || github.event.issue.pull_request != null)
     runs-on: ubuntu-latest
 
     permissions:
       contents: write
       issues: write
+      pull-requests: write
 
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +31,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_BODY: ${{ github.event.issue.body }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
           
