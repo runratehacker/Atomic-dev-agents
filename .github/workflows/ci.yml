@@ -18,3 +18,9 @@ jobs:
         run: pip install -r requirements.txt
       # - name: Run tests
       #   run: pytest -v -s
+
+      - name: Simulate PR failure
+        run: |
+          echo "src/services/payment.ts(58,5): error TS2339: Property 'paymentMethodTypes' does not exist on type 'Stripe.PaymentIntent'."
+          echo "src/webhooks/stripe.ts(19,33): error TS2305: Module '\"stripe\"' has no exported member 'Stripe'."
+          exit 1    
