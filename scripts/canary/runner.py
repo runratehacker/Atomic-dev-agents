@@ -7,6 +7,7 @@ import sys
 from scripts.canary.resolver import find_packages
 
 from pydantic import BaseModel, Field
+from typing import Literal
 
 import tempfile
 
@@ -17,6 +18,8 @@ class RunResult(BaseModel):
     stdout: str
     stderr: str
     installed_packages: dict[str, str]
+    status: Literal["passed","flaky","confirmed_failure","install_failed"] = "passed",
+    attempts: int =  1
 
 
 def venv_python(venv_dir: Path) -> Path:
@@ -35,6 +38,7 @@ def run_in_isolated_venv(
     requirements: list[str],
     cmd: list[str] | None = None ,
     cwd: Path | None = None,
+    retries: int = 2
 
 ) -> RunResult:
 
@@ -61,51 +65,79 @@ def run_in_isolated_venv(
             for req in requirements:
                 f.write(f"{req}\n")
 
-        results = subprocess.run(
-            [str(venv_path), "-m", "pip", "install", "-q", "-r", str(req_path)],
-            capture_output=True,
-            check=False,
-            text=True
-        )
+        total_attempts = 1 + retries
 
-        if results.returncode != 0:
-            return RunResult(
-                passed=False,
-                returncode=results.returncode,
-                stdout=results.stdout,
-                stderr=results.stderr,
-                installed_packages={},
+        last_res : RunResult | None
+
+        for i in range (1,total_attempts + 1):
+
+            results = subprocess.run(
+                [str(venv_path), "-m", "pip", "install", "-q", "-r", str(req_path)],
+                capture_output=True,
+                check=False,
+                text=True
+            )            
+
+            if results.returncode != 0:
+                return RunResult(
+                    passed=False,
+                    returncode=results.returncode,
+                    stdout=results.stdout,
+                    stderr=results.stderr,
+                    installed_packages={},
+                    status = "install_failed",
+                    attempts = i
+                )
+
+            # list of installed packages
+            installed = find_packages(str(venv_path))
+
+            # defaualt pytest command
+            if cmd is None:
+                cmd = ["-m", "pytest", "-q"]
+            
+
+            if cwd is None:
+                cwd = Path(__file__).resolve().parents[2]        
+            
+
+            # Run the test command inside the isolated virtual env
+
+            res = subprocess.run(
+                [str(venv_path), *cmd],
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                check=False,
             )
 
-        # list of installed packages
-        installed = find_packages(str(venv_path))
+            last_res = res
 
-        # defaualt pytest command
-        if cmd is None:
-            cmd = ["-m", "pytest", "-q"]
-        
+            if res.returncode == 0:
+                status = "passed" if i == 1 else "flaky"                    
 
-        if cwd is None:
-            cwd = Path(__file__).resolve().parents[2]        
-        
+                return RunResult(
+                    passed=True,
+                    returncode=res.returncode,
+                    stdout=res.stdout,
+                    stderr=res.stderr,
+                    installed_packages=installed,
+                    status = status,
+                    attempts = i
+                )
 
-        # Run the test command inside the isolated virtual env
 
-        res = subprocess.run(
-            [str(venv_path), *cmd],
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-        return RunResult(
-            passed=(res.returncode == 0),
-            returncode=res.returncode,
-            stdout=res.stdout,
-            stderr=res.stderr,
+        return  RunResult(
+            passed=False,
+            returncode=last_res.returncode,
+            stdout=last_res.stdout,
+            stderr=last_res.stderr,
             installed_packages=installed,
-        )
+            status="confirmed_failure",
+            attempts=total_attempts,
+        )   
+            
+    
 
 
 if __name__ == "__main__":
@@ -118,6 +150,17 @@ if __name__ == "__main__":
     print("Passed:", res.passed)
     print("Installed packages:", len(res.installed_packages))
     print("Output:", res.stdout.strip())
+
+    res1 = run_in_isolated_venv(
+        requirements=[],
+        cmd=["-m", "pytest", "--version"],
+    )
+    # requirements - empty array
+    print("Passed:", res1.passed)
+    print("Installed packages:", len(res1.installed_packages))
+    print("Output:", res1.stdout.strip())
+
+   
 
     if res.stderr.strip():
         print("Error:", res.stderr.strip())
