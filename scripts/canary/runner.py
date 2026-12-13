@@ -18,7 +18,7 @@ class RunResult(BaseModel):
     stdout: str
     stderr: str
     installed_packages: dict[str, str]
-    status: Literal["passed","flaky","confirmed_failure","install_failed"] = "passed",
+    status: Literal["passed","flaky","confirmed_failure","install_failed"] = "passed"
     attempts: int =  1
 
 
@@ -65,29 +65,29 @@ def run_in_isolated_venv(
             for req in requirements:
                 f.write(f"{req}\n")
 
-        total_attempts = 1 + retries
+        total_attempts = 1 + retries        
+
+        results = subprocess.run(
+            [str(venv_path), "-m", "pip", "install", "-q", "-r", str(req_path)],
+            capture_output=True,
+            check=False,
+            text=True
+        )            
+
+        if results.returncode != 0:
+            return RunResult(
+                passed=False,
+                returncode=results.returncode,
+                stdout=results.stdout,
+                stderr=results.stderr,
+                installed_packages={},
+                status = "install_failed",
+                attempts = 1
+            )
 
         last_res : RunResult | None
 
         for i in range (1,total_attempts + 1):
-
-            results = subprocess.run(
-                [str(venv_path), "-m", "pip", "install", "-q", "-r", str(req_path)],
-                capture_output=True,
-                check=False,
-                text=True
-            )            
-
-            if results.returncode != 0:
-                return RunResult(
-                    passed=False,
-                    returncode=results.returncode,
-                    stdout=results.stdout,
-                    stderr=results.stderr,
-                    installed_packages={},
-                    status = "install_failed",
-                    attempts = i
-                )
 
             # list of installed packages
             installed = find_packages(str(venv_path))
