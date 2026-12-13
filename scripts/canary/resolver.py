@@ -4,6 +4,9 @@ import re
 import subprocess
 import sys
 
+from pathlib import Path
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 def normalize_package_name(name: str) -> str:
 
@@ -73,7 +76,7 @@ def compare_packages(
     changes: dict[str, tuple[str | None, str | None]] = {}
 
     
-    combined_names  = set(baseline.keys().union(canary.keys()))
+    combined_names = set(baseline.keys()).union(canary.keys())
     # combines all the keys from both the dictionaries
 
     allpackages = sorted(combined_names)
@@ -91,12 +94,55 @@ def compare_packages(
 
     return changes
 
+def build_canary_req(req_path : Path , baseline : dict[str,str]) -> list[str]:
+
+    # Read the contents from req_path
+
+    result = req_path.read_text(encoding="utf-8")
+
+    canary : list[str]  = []
+
+    for resline in result.splitlines():
+
+        line = resline.strip()
+
+        if not line or line.startswith("#") or line.startswith("-e "):
+            continue
+
+        req = Requirement(line)
+
+        name = normalize_package_name(req.name)
+
+        current_version = baseline.get(name)
+
+        if current_version is None:
+            canary.append(line)
+            continue
+        
+        ver = Version(current_version)     
+        upper = f"<{ver.major + 1}.0.0"
+
+        upper_version = f"{name}>={current_version},{upper}"
+
+        canary.append(upper_version)
+
+    return canary
+
+
 
 if __name__ == "__main__":
     
     baseline = find_packages()
     print(f"Currently {len(baseline)} are the currently installed packages.")
 
+    req_path = Path(__file__).resolve().parents[2] / "requirements.txt"
+    
+    canary_reqs = build_canary_req(req_path, baseline)
+
+    print("Canary req are")
+
+    for requirement in canary_reqs:
+        print(f"{requirement}")
     
     fake_canary = dict(baseline)
 
@@ -107,7 +153,7 @@ if __name__ == "__main__":
 
     # 2. add a new package
     fake_canary["new-pkg"] = "0.1.0"
-    
+
     # 3. remove a package        
     del fake_canary["pydantic"]
 
