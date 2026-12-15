@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.canary.bisector import bisected_versions, non_monotonic
+from scripts.canary.bisector import (
+    bisected_versions,
+    isolate_culprit_package,
+    non_monotonic,
+)
 
 
 def test_finds_exact_culprit():
@@ -88,3 +92,56 @@ def test_too_few_versions():
 
     with pytest.raises(ValueError):
         bisected_versions(["1.0.0"], lambda v: True)
+
+
+def test_isolate_single_culprit_from_many():
+
+    changed = [f"pkg{i}" for i in range(8)]
+
+    # Fails whenever pkg5 is in the upgraded subset
+    res = isolate_culprit_package(changed, lambda subset: "pkg5" not in subset, max_builds=10)
+
+    assert res.status == "single_culprit"
+    assert res.culprit_packages == ["pkg5"]
+    assert res.builds_used <= 6
+
+
+def test_isolate_multi_package_interaction():
+
+    changed = ["pkg-a", "pkg-b", "pkg-c", "pkg-d"]
+
+    # Fails when pkg-a and pkg-d are present together
+
+    def fake_test(subset: list[str]) -> bool:
+        return not ("pkg-a" in subset and "pkg-d" in subset)
+
+    res = isolate_culprit_package(changed, fake_test, max_builds=10)
+
+    assert res.status == "interaction"
+    assert res.culprit_packages == changed
+    assert res.builds_used == 2
+
+
+def test_isolate_no_changes_and_single_change():
+
+    empty_res = isolate_culprit_package([], lambda subset: True)
+    assert empty_res.status == "no_changes"
+    assert empty_res.culprit_packages == []
+
+    single_res = isolate_culprit_package(["pydantic"], lambda subset: False)
+    assert single_res.status == "single_culprit"
+    assert single_res.culprit_packages == ["pydantic"]
+    assert single_res.builds_used == 0
+
+
+def test_isolate_budget_exceeded():
+
+    changed = [f"pkg{i}" for i in range(8)]
+
+    # Budget exhausted before finding culprit
+    res = isolate_culprit_package(changed, lambda subset: "pkg7" not in subset, max_builds=1)
+
+    assert res.status == "budget_exceeded"
+    assert res.builds_used == 1
+    assert len(res.culprit_packages) > 1
+
