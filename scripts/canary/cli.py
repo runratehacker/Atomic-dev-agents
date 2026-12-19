@@ -5,8 +5,10 @@ import shlex
 import sys
 from pathlib import Path
 
+from scripts.canary.bisector import bisected_versions, isolate_culprit_package
 from scripts.canary.resolver import build_canary_req, compare_packages, find_packages
 from scripts.canary.runner import run_in_isolated_venv
+from scripts.canary.sources import get_versions
 
 repo_path = Path(__file__).resolve().parents[2]
 
@@ -36,8 +38,122 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help='test cmd to run',
     )
+    parser.add_argument(
+        "--max-builds",
+        type=int,
+        default=15,
+        help="Max builds allowed for a bisection. Max = 15",
+    )
 
     return parser.parse_args(argv)
+
+
+def change_req(
+
+    baseline: dict[str, str],
+    overrides: dict[str, str],
+
+) -> list[str]:
+
+    """Upgrades only a set of packages to its canary version and keeps the rest unchanged"""
+    
+    merged = dict(baseline)
+    merged.update(overrides)
+
+    return [f"{pkg}=={ver}" for pkg, ver in sorted(merged.items())]
+
+
+def investigate_failure(
+
+    baseline: dict[str, str],
+    installed_canary: dict[str, str],
+    diff: dict[str, tuple[str | None, str | None]],
+    cmd: list[str] | None,
+    retries: int,
+    max_builds: int,
+
+) -> None:
+
+    """Isolate the package that is breaking and bisect the exact version"""   
+
+    upgraded: dict[str, tuple[str, str]] = {}
+
+    for package , (old_ver, new_ver) in diff.items():
+
+        if old_ver is not None and new_ver is not None:
+            upgraded[package] = (old_ver, new_ver)
+
+    if not upgraded:
+        print("No upgraded packages")
+        return    
+
+    # Fuction used in isolate_culprit_package
+
+    # tests a subset of packages - upgrades only the packages in that subset to their canary version
+    # and keeps the rest unchanged
+    
+    def test_subset(subset: list[str]) -> bool:
+
+        overrides = {pkg: installed_canary[pkg] for pkg in subset}
+
+        reqs = change_req(baseline, overrides)
+        res = run_in_isolated_venv(reqs, cmd=cmd, cwd=repo_path, retries=retries)
+
+        return res.passed
+
+    # gets a list of culprit packages that breaks the build
+
+    package_result = isolate_culprit_package(
+
+        sorted(upgraded.keys()),
+        test_subset,
+        max_builds=max_builds,
+
+    )
+
+    # status : "single_culprit", "interaction", "budget_exceeded", "no_changes"
+
+    print(
+        f"Package isolation: status={package_result.status}, "
+        f"culprits={package_result.culprit_packages}, builds={package_result.builds_used}"
+    )
+
+    if package_result.status != "single_culprit" or not package_result.culprit_packages:
+        return
+
+    # Only one package is checked
+    culprit = package_result.culprit_packages[0]
+    old_ver, new_ver = upgraded[culprit]
+    remaining_budget = max_builds - package_result.builds_used
+
+    if remaining_budget <= 0:
+        print("No builds over before bisection")
+        return
+
+    print(f"Fetching PyPI releases for {culprit} ({old_ver} -> {new_ver})...")
+
+    versions = get_versions(culprit, old_ver, new_ver)
+
+    if len(versions) < 2:
+        print(f"{culprit}: {old_ver} -> {new_ver} No new releases btw the canary version and baseline")
+        return
+
+    def test_version(ver: str) -> bool:
+
+        reqs = change_req(baseline, {culprit: ver})
+        res = run_in_isolated_venv(reqs, cmd=cmd, cwd=repo_path, retries=retries)
+        
+        return res.passed
+
+    ver_res = bisected_versions(versions, test_version, max_builds=remaining_budget)
+    total_builds = package_result.builds_used + ver_res.builds_used
+
+    print("\n=== Attribution Summary ===")
+    print(f"  Culprit package : {culprit}")
+    print(f"  Last good       : {ver_res.last_good}")
+    print(f"  First bad       : {ver_res.first_bad}")
+    print(f"  Bisect status   : {ver_res.status}")
+    print(f"  Total builds    : {total_builds}/{max_builds}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
 
     installed_canary = result.installed_packages
 
+    diff: dict[str, tuple[str | None, str | None]] = {}
+
     if installed_canary:
 
         diff = compare_packages(baseline, installed_canary)
@@ -96,6 +214,19 @@ def main(argv: list[str] | None = None) -> int:
 
         else:
             print("No dependency version changes detected.")
+
+    # Automatically bisect when a failure is confirmed and packages changed
+
+    if result.status == "confirmed_failure" and diff:
+        
+        investigate_failure(
+            baseline=baseline,
+            installed_canary=installed_canary,
+            diff=diff,
+            cmd=cmd,
+            retries=args.retries,
+            max_builds=args.max_builds,
+        )
 
     # For error logs if test failed
     if not result.passed:
