@@ -5,6 +5,12 @@ import shlex
 import sys
 from pathlib import Path
 
+import asyncio
+import json
+import os
+import re
+import subprocess
+
 from scripts.canary.bisector import bisected_versions, isolate_culprit_package
 from scripts.canary.resolver import build_canary_req, compare_packages, find_packages
 from scripts.canary.runner import run_in_isolated_venv
@@ -13,7 +19,7 @@ from scripts.canary.sources import get_versions
 from pydantic import BaseModel, Field
 from typing import Literal
 
-from scripts.canary.reports import run_canary_agent
+from scripts.canary.canary_agent import run_canary_agent , CanaryReport
 
 repo_path = Path(__file__).resolve().parents[2]
 
@@ -24,7 +30,7 @@ class InvestigateResult(BaseModel):
     culprit_package : str
     last_good_ver : str
     first_bad_ver : str
-    bisect_status : Literal["single_culprit", "interaction", "budget_exceeded", "no_changes"]
+    bisect_status : Literal["found", "budget_exceeded", "non_monotonic"]
     builds_used : int
 
 
@@ -178,9 +184,40 @@ def investigate_failure(
         first_bad_ver=ver_res.first_bad,
         bisect_status=ver_res.status,
         builds_used=total_builds,
-        
+
     )
 
+# Raises a github issue 
+
+def github_issue(result : CanaryReport , runid: str | None) -> None:
+
+    """Raise a github issue aftet the canary report"""
+
+    actor = os.environ.get("ACTOR")
+    head_branch = os.environ.get("HEAD_BRANCH") or "unknown-branch"
+
+    mention = f"@{actor} " if actor else ""
+
+    comment_body = (
+
+            f"{mention}**Canary Agent Report**\n\n"
+            f"- **Run ID:** {runid}\n"
+            f"- **Culprit Package:** `{result.culprit_package}`\n"
+            f"- **Last good version:** `{result.last_good_version}`\n"
+            f"- **First bad version:** `{result.first_bad_version}`\n"
+            f"- **Matching changelog:** `{result.matching_changelog}`\n"
+            f"- **Root cause:** `{result.root_cause}`\n"
+            f"- **Release Url:** {result.release_url}\n"
+            f"- **Confidence Level:** {result.confidence_level}\n"
+            f"- **Suggested Fix:** {result.suggested_fix}\n"            
+    )
+
+    title = f"Canary Failure on {head_branch} (Run #{runid})"
+
+    subprocess.run(
+            ["gh", "issue", "create", "--title", title, "--body", comment_body],
+            check=True,
+        )    
 
 def main(argv: list[str] | None = None) -> int:
 
@@ -271,7 +308,13 @@ def main(argv: list[str] | None = None) -> int:
 
             print("Canary agent report \n")
 
-            print(report.model_dump_json(indent=2))
+            # Raises a github issue
+
+            runid = os.getenv("GITHUB_RUN_ID")
+
+            github_issue(canary_report, runid)
+
+            print(canary_report.model_dump_json(indent=2))
 
 
     # For error logs if test failed
