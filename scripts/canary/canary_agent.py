@@ -21,6 +21,8 @@ from google.adk.workflow import node
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from scripts.canary.sources import fetch_release_notes
+
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -63,4 +65,63 @@ class CanaryReport(BaseModel):
         description="The suggested fix with respect to the chagelog so that the human can spot the issue causing it"
     )
 
+
+canary_agent = Agent(
+    name = "canary_agent",
+    model = GEMINI,
+    instruction = (
+        "You are a dependency canary forensic agent. You will recieve a confirmed dependency which has caused the build to break"
+        "You will recieve a culprit package , first bad version , last good version and the failing test output"
+        "1. Call the fetch release notes function to get the release notes of the version which caused the build to fail"
+        "2. Match the failing test output with the changelog / release notes so see which might have caused the failure"
+        "3. Return the canry report and follow the structured ooutput as defined"
+    ),
+    output_schema=CanaryReport,
+    tools = [fetch_release_notes],
+    output_key = "output"
     
+)
+
+async def run_canary_agent(culprit_package,last_good_version,first_bad_version,test_output):
+
+    """Runs the canary agent with the given inputs"""
+
+    app_name = "canary"
+    user_id = "canary_runner"
+
+    runner = InMemoryRunner(agent=canary_agent, app_name=app_name)
+    session = await runner.session_service.create_session(
+        app_name=app_name,
+        user_id=user_id,
+    )
+
+    prompt = (
+        f"Culprit package:{culprit_package}\n"
+        f"Last good version:{last_good_version}\n"
+        f"First bad version:{first_bad_version}\n"
+        f"Test output:{test_output}\n"
+    )
+
+    user_message = types.Content(
+        role="user",
+        parts=[types.Part.from_text(text=prompt)],
+    )
+
+    final_text = ""
+
+    async for event in runner.run_async(
+        user_id=user_id,
+        session_id=session.id,
+        new_message=user_message,
+    ):        
+    
+        if event.is_final_response() and event.content and event.content.parts:
+            final_text = "".join(part.text for part in event.content.parts if part.text)
+
+    # converts json to Pydantic object
+    return CanaryReport.model_validate_json(final_text)
+
+    
+if __name__ == "__main__":
+
+    asyncio.run(run_canary_agent("requests", "2.30.0", "2.31.0", "AssertionError: Proxy-Authorization header leaked on cross-host redirect"))
