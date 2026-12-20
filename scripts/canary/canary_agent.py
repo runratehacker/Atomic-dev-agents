@@ -20,6 +20,7 @@ from google.adk.runners import InMemoryRunner
 from google.adk.workflow import node
 from google.genai import types
 from pydantic import BaseModel, Field
+from typing import Literal
 
 from scripts.canary.sources import fetch_release_notes
 
@@ -70,11 +71,11 @@ canary_agent = Agent(
     name = "canary_agent",
     model = GEMINI,
     instruction = (
-        "You are a dependency canary forensic agent. You will recieve a confirmed dependency which has caused the build to break"
-        "You will recieve a culprit package , first bad version , last good version and the failing test output"
-        "1. Call the fetch release notes function to get the release notes of the version which caused the build to fail"
-        "2. Match the failing test output with the changelog / release notes so see which might have caused the failure"
-        "3. Return the canry report and follow the structured ooutput as defined"
+        "You are a dependency canary forensic agent. You will recieve a confirmed dependency which has caused the build to break \n"
+        "You will recieve a culprit package , first bad version , last good version and the failing test output \n"
+        "1. Call the fetch release notes function to get the release notes of the version which caused the build to fail \n"
+        "2. Match the failing test output with the changelog / release notes so see which might have caused the failure \n"
+        "3. Return the canry report and follow the structured ooutput as defined \n"
     ),
     output_schema=CanaryReport,
     tools = [fetch_release_notes],
@@ -124,4 +125,6 @@ async def run_canary_agent(culprit_package,last_good_version,first_bad_version,t
     
 if __name__ == "__main__":
 
-    asyncio.run(run_canary_agent("requests", "2.30.0", "2.31.0", "AssertionError: Proxy-Authorization header leaked on cross-host redirect"))
+    result = asyncio.run(run_canary_agent("requests", "2.30.0", "2.31.0", "AssertionError: Proxy-Authorization header leaked on cross-host redirect"))
+
+    print(report.model_dump_json(indent=2))

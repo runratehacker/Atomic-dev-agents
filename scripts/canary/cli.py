@@ -10,7 +10,23 @@ from scripts.canary.resolver import build_canary_req, compare_packages, find_pac
 from scripts.canary.runner import run_in_isolated_venv
 from scripts.canary.sources import get_versions
 
+from pydantic import BaseModel, Field
+from typing import Literal
+
+from scripts.canary.reports import run_canary_agent
+
 repo_path = Path(__file__).resolve().parents[2]
+
+# Output for investigate failure function
+
+class InvestigateResult(BaseModel):
+
+    culprit_package : str
+    last_good_ver : str
+    first_bad_ver : str
+    bisect_status : Literal["single_culprit", "interaction", "budget_exceeded", "no_changes"]
+    builds_used : int
+
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -155,6 +171,16 @@ def investigate_failure(
     print(f"  Bisect status   : {ver_res.status}")
     print(f"  Total builds    : {total_builds}/{max_builds}")
 
+    return InvestigateResult(
+
+        culprit_package=culprit,
+        last_good_ver=ver_res.last_good,
+        first_bad_ver=ver_res.first_bad,
+        bisect_status=ver_res.status,
+        builds_used=total_builds,
+        
+    )
+
 
 def main(argv: list[str] | None = None) -> int:
 
@@ -219,14 +245,34 @@ def main(argv: list[str] | None = None) -> int:
 
     if result.status == "confirmed_failure" and diff:
         
-        investigate_failure(
-            baseline=baseline,
-            installed_canary=installed_canary,
-            diff=diff,
-            cmd=cmd,
-            retries=args.retries,
-            max_builds=args.max_builds,
-        )
+        investigate_result = investigate_failure(
+
+                baseline=baseline,
+                installed_canary=installed_canary,
+                diff=diff,
+                cmd=cmd,
+                retries=args.retries,
+                max_builds=args.max_builds,
+
+            )
+        
+        if investigate_result and investigate_result.culprit_package and investigate_result.last_good_ver and investigate_result.first_bad_ver:
+            
+            test_output = f"{result.stdout}\n{result.stderr}".strip()
+
+            canary_report = asyncio.run(run_canary_agent(
+
+                culprit_package=investigate_result.culprit_package,
+                last_good_version=investigate_result.last_good_ver,
+                first_bad_version=investigate_result.first_bad_ver,
+                test_output=test_output,
+
+            ))
+
+            print("Canary agent report \n")
+
+            print(report.model_dump_json(indent=2))
+
 
     # For error logs if test failed
     if not result.passed:
