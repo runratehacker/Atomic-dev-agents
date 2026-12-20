@@ -212,7 +212,19 @@ def github_issue(result : CanaryReport , runid: str | None) -> None:
             f"- **Suggested Fix:** {result.suggested_fix}\n"            
     )
 
-    title = f"Canary Failure on {head_branch} (Run #{runid})"
+    title = f"Canary Failure on {head_branch} : {result.culprit_package} {result.first_bad_version}"
+
+    existing = subprocess.run(
+
+        ["gh", "issue", "list", "--state", "open", "--search", f'"{title}" in:title', "--json", "number"],
+        capture_output=True, text=True, check=False,
+
+    )
+
+    if existing.returncode == 0 and json.loads(existing.stdout or "[]"):
+
+        print(f"An issue is already open for this {title}. Skipping a duplicate issue")
+        return
 
     subprocess.run(
             ["gh", "issue", "create", "--title", title, "--body", comment_body],
