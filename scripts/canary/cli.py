@@ -193,8 +193,8 @@ def github_issue(result : CanaryReport , runid: str | None) -> None:
 
     """Raise a github issue aftet the canary report"""
 
-    actor = os.environ.get("ACTOR")
-    head_branch = os.environ.get("HEAD_BRANCH") or "unknown-branch"
+    actor = os.getenv("GITHUB_ACTOR")
+    head_branch = os.getenv("GITHUB_REF_NAME") or "unknown-branch"
 
     mention = f"@{actor} " if actor else ""
 

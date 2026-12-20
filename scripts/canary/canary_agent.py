@@ -127,4 +127,4 @@ if __name__ == "__main__":
 
     result = asyncio.run(run_canary_agent("requests", "2.30.0", "2.31.0", "AssertionError: Proxy-Authorization header leaked on cross-host redirect"))
 
-    print(report.model_dump_json(indent=2))
+    print(result.model_dump_json(indent=2))
