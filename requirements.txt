@@ -4,5 +4,5 @@ google-genai
 pydantic
 python-dotenv
 packaging
-requests
+requests==2.28.0
 
