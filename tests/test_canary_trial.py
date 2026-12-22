@@ -1,17 +1,16 @@
 """Synthetic Test for canary agent"""
 
-import requests
+import tqdm
 from packaging.version import Version
 
 
-def test_requests():
+def test_tqdm():
 
-    # Simulates a breaking change introduced in requests 2.31.0
-    # (requests 2.31.0 changed Proxy-Authorization header handling on redirects)
+    # Simulates a breaking change introduced in tqdm 4.67.0
 
-    curr_version = requests.__version__
+    curr_version = tqdm.__version__
 
-    assert Version(curr_version) < Version("2.31.0"), (
+    assert Version(curr_version) < Version("4.67.0"), (
 
-        f"Proxy-Authorization header behavior broke in requests {curr_version}"
+        f"Simulated regression introduced in tqdm {curr_version}"
     )

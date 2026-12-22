@@ -119,9 +119,13 @@ def investigate_failure(
         overrides = {pkg: installed_canary[pkg] for pkg in subset}
 
         reqs = change_req(baseline, overrides)
-        res = run_in_isolated_venv(reqs, cmd=cmd, cwd=repo_path, retries=retries)
 
-        return res.passed
+        res = run_in_isolated_venv(
+            reqs, cmd=cmd, cwd=repo_path, retries=retries, no_deps=True
+        )
+
+        print(f"  [subset] {subset} -> {res.status}")
+        return res.status != "confirmed_failure"
 
     # gets a list of culprit packages that breaks the build
 
@@ -163,9 +167,14 @@ def investigate_failure(
     def test_version(ver: str) -> bool:
 
         reqs = change_req(baseline, {culprit: ver})
-        res = run_in_isolated_venv(reqs, cmd=cmd, cwd=repo_path, retries=retries)
         
-        return res.passed
+        res = run_in_isolated_venv(
+            reqs, cmd=cmd, cwd=repo_path, retries=retries, no_deps=True
+        )
+
+        print(f"  [version] {culprit}=={ver} -> {res.status}")
+        
+        return res.status != "confirmed_failure"
 
     ver_res = bisected_versions(versions, test_version, max_builds=remaining_budget)
     total_builds = package_result.builds_used + ver_res.builds_used

@@ -38,7 +38,8 @@ def run_in_isolated_venv(
     requirements: list[str],
     cmd: list[str] | None = None ,
     cwd: Path | None = None,
-    retries: int = 2
+    retries: int = 2,
+    no_deps: bool = False,
 
 ) -> RunResult:
 
@@ -67,8 +68,15 @@ def run_in_isolated_venv(
 
         total_attempts = 1 + retries        
 
+        pip_cmd = [str(venv_path), "-m", "pip", "install", "-q"]
+
+        if no_deps:
+            pip_cmd.append("--no-deps")
+            
+        pip_cmd.extend(["-r", str(req_path)])
+
         results = subprocess.run(
-            [str(venv_path), "-m", "pip", "install", "-q", "-r", str(req_path)],
+            pip_cmd,
             capture_output=True,
             check=False,
             text=True

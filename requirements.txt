@@ -4,5 +4,6 @@ google-genai
 pydantic
 python-dotenv
 packaging
-requests==2.28.2
+requests
+tqdm==4.65.0
 
