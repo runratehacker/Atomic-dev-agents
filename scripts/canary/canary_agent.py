@@ -75,7 +75,8 @@ canary_agent = Agent(
         "You will recieve a culprit package , first bad version , last good version and the failing test output \n"
         "1. Call the fetch release notes function to get the release notes of the version which caused the build to fail \n"
         "2. Match the failing test output with the changelog / release notes so see which might have caused the failure \n"
-        "3. Return the canry report and follow the structured ooutput as defined \n"
+        "3. Read the release notes and find out the reason for the failure and explain the change needed to fix.  \n"
+        "4. If the release notes returned by the tool is empty or there is no evident point pointing out the failure then set the confidence level low and do not give a vague guess \n"
     ),
     output_schema=CanaryReport,
     tools = [fetch_release_notes],
