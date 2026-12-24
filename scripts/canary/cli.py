@@ -216,7 +216,8 @@ def github_issue(result : CanaryReport , runid: str | None) -> None:
             f"- **First bad version:** `{result.first_bad_version}`\n"
             f"- **Matching changelog:** `{result.matching_changelog}`\n"
             f"- **Root cause:** `{result.root_cause}`\n"
-            f"- **Release Url:** {result.release_url}\n"
+            f"- **Release URL:** {result.release_url}\n"
+            f"- **Changelog URL:** {result.changelog_url or 'Not Available'}\n"
             f"- **Confidence Level:** {result.confidence_level}\n"
             f"- **Suggested Fix:** {result.suggested_fix}\n"            
     )

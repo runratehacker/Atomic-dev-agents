@@ -55,7 +55,12 @@ class CanaryReport(BaseModel):
     )
 
     release_url : str = Field(
-        description="The release url or the changelog url of that version which broke the build"
+        description="The github release tag url of the version which broke the build"
+    )
+
+    changelog_url : str = Field(
+        default="",
+        description="The official changelog url from pypi if available"
     )
 
     confidence_level : Literal["low","medium","high"] = Field(

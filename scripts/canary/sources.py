@@ -115,7 +115,7 @@ def fetch_release_notes(package_name: str, version: str) -> dict[str, str]:
 
     repo_url = f"https://github.com/{repo_info[0]}/{repo_info[1]}" if repo_info else ""
 
-    release_url = changelog_url or f"https://pypi.org/project/{package_name}/{version}/"
+    release_url = f"https://pypi.org/project/{package_name}/{version}/"
 
     release_notes = ""
 
@@ -152,6 +152,7 @@ def fetch_release_notes(package_name: str, version: str) -> dict[str, str]:
         "version": version,
         "repo_url": repo_url,
         "release_url": release_url,
+        "changelog_url": changelog_url,
         "release_notes": release_notes,
     }
 
@@ -161,6 +162,7 @@ if __name__ == "__main__":
     print(get_versions("requests", '2.19.1' , '2.31.0'))
     notes = fetch_release_notes("requests", "2.31.0")
     print("Release URL:", notes["release_url"])
+    print("Changelog URL:", notes["changelog_url"])
     print("Release Notes preview:", notes["release_notes"][:300])
 
 
