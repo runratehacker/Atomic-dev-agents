@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from google.adk import Context, Event
 from google.adk.agents import Agent
+from google.adk.planners import BuiltInPlanner
 from google.adk.tools.agent_tool import AgentTool
 from google.adk.runners import InMemoryRunner
 from google.adk.workflow import node
@@ -75,6 +76,12 @@ class CanaryReport(BaseModel):
 canary_agent = Agent(
     name = "canary_agent",
     model = GEMINI,
+    planner = BuiltInPlanner(
+        thinking_config=types.ThinkingConfig(
+            include_thoughts = False,
+            thinking_budget = 2048
+        )
+    ),
     instruction = (
         "You are a dependency canary forensic agent. You will recieve a confirmed dependency which has caused the build to break \n"
         "You will recieve a culprit package , first bad version , last good version and the failing test output \n"
